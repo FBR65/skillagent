@@ -1,6 +1,7 @@
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E   ModuleNotFoundError: No module named 'skillagent.api'
-=========================== short test summary info ============================
-ERROR tests/test_api.py
-!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
-1 error in 0.28s
+# RED — ST7
+date: 2026-12-10
+command: uv run pytest -q tests/test_api.py
+state: api.py existiert nicht (FastAPI noch nicht installiert)
+result: ERROR tests/test_api.py - ModuleNotFoundError: No module named 'skillagent.api'
+        1 error in 0.28s
+purpose: Beleg, dass die Tests vor der Implementierung fehlschlugen

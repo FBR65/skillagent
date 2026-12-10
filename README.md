@@ -9,6 +9,8 @@ provider SDK: tools, skills, memory, MCP and A2A are implemented in this reposit
 - **Memory**: a Markdown wiki with frontmatter and `[[links]]`, plus a session log.
 - **MCP**: acts as an MCP client (revision `2026-07-28`) and as an MCP server.
 - **A2A**: acts as an A2A 1.0 agent (JSON-RPC, task store, streaming) and as a client.
+- **HTTP API** (optional): JSON (`/chat`) plus an OpenAI-compatible facade
+  (`/v1/chat/completions`, `/v1/models`) with JWT auth.
 
 Status: all planned stages are built. Statement coverage is 100 %, the mutation suite has
 36 mutants and no survivor. Evidence per stage is in `evidence/`.
@@ -73,6 +75,11 @@ Precedence: command line > environment > TOML file > profile > default.
 | `a2a.max_body_bytes` | — | `1048576` | request body limit |
 | `a2a.peers` | — | `[]` | allowed peer URLs for `a2a_send`; empty allows loopback only |
 | `mcp.servers.<name>` | — | `{}` | stdio (`command`, `args`, `env`) or `url` |
+| `api.jwt_secret` | `SKILLAGENT_API_JWT_SECRET` | empty | HS256 key; required for `--http` |
+| `api.jwt_subjects` | — | `[]` | allowed `sub` values; empty allows any valid token |
+| `api.jwt_ttl_s` | `SKILLAGENT_API_JWT_TTL_S` | `3600` | default lifetime of `skillagent token` |
+| `api.max_concurrent_runs` | — | `4` | concurrent agent runs at the HTTP API |
+| `api.max_body_bytes` | — | `1048576` | request body limit for `/chat` and the facade |
 
 Profiles:
 
@@ -161,6 +168,47 @@ Methods: `SendMessage`, `SendStreamingMessage` (SSE), `GetTask`, `ListTasks`, `C
 Peers are reached through `a2a_send`, and only URLs listed in `a2a.peers` are allowed; with an
 empty list only loopback hosts work. Server mode cannot approve writes, so a peer asking for a
 write gets a task in `wartet_freigabe`.
+
+## HTTP API (optional)
+
+Needs the `http` extra: `uv sync --extra http` (FastAPI and PyJWT). Without it, every other
+command works unchanged and `--http` exits with code 1 and a hint.
+
+```bash
+export SKILLAGENT_API_JWT_SECRET="a-key-of-at-least-32-characters"
+TOKEN=$(uv run python -m skillagent token --subject alice --ttl 600)
+uv run python -m skillagent serve --http          # /chat, /health, /v1/..., /docs
+```
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /health` | none | `{"status":"ok","modell":…,"werkzeuge":n}` |
+| `POST /chat` | JWT | `{"frage":…,"sitzung":…}` → `{"antwort","schritte","stop_reason","sitzung","werkzeuge":[…]}` |
+| `POST /v1/chat/completions` | JWT | OpenAI shape; `choices[0].message.content`, `finish_reason`, `usage` with zeros |
+| `GET /v1/models` | JWT | one static entry `skillagent` |
+| `/docs`, `/openapi.json` | JWT | generated documentation |
+
+The A2A endpoints (`/.well-known/agent-card.json`, `/rpc`) keep their own auth (`a2a.token`)
+and stay reachable on the same port, so an agent card remains discoverable without the JWT.
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/chat \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"frage":"Wann startet der Kurs?","sitzung":"bash-1"}'
+```
+
+Rules the API enforces:
+
+- **No caller tools.** `tools`, `tool_choice` and `functions` are refused with 422; the facade
+  returns finished answers, not tool calls.
+- **No streaming.** `stream: true` is refused with 422.
+- **Sessions are file names.** A name with `/`, `\` or `..` is refused (422); the stored name is
+  `http-<sub>-<name>`, at most 64 characters, so two token holders never share a transcript.
+- **Host check.** A `Host` header that does not match the bind pair answers 421 (DNS rebinding).
+- **Writes stay pending.** A tool that writes ends the answer with `stop_reason: wartet_freigabe`
+  and writes nothing, exactly like A2A and MCP.
+- **`--http` and `--mcp` are exclusive.** The MCP server replaces the A2A server; the HTTP API
+  builds on it. Use two processes with two ports if you need both.
 
 ## Security model
 
