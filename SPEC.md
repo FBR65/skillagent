@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 11 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`). Offen
-ist nur die Frage D4 (Streaming über die Fassade); sie ist nicht entschieden und nicht gebaut.
+Status: Revision 12 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Die Streaming-Frage ist entschieden (c, echter Strom); ST8 ist **nicht** gebaut. Offen: D5 (§10.2).
 Datum: 2026-12-10
-Revision: 11 (D4 neu: Streaming über die Fassade war nie gefragt und ist darum offen)
+Revision: 12 (Streaming aus dem Modell, Antwort „c“: §6.14, R95–R101, ST8, E13)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -38,6 +38,12 @@ derselben Sitzung, demselben Wiki und derselben Werkzeugliste wie auf der Komman
 ein fremdes Werkzeug, das nur `/chat/completions` kennt, kann diesen Agenten als Modell
 einsetzen.
 
+Warum Streaming (Franks Antwort „c“, Begründung): „sonst kann das System nie in einem OpenShift
+Cluster laufen ohne ständige 504“. Ein Rückspiegel, eine Anmeldeschicht oder ein Ingress
+bricht eine Anfrage ab, die zu lange keine Bytes liefert; eine Antwort, die erst nach dem
+gesamten Lauf kommt, ist genau dieser Fall. Der Strom beginnt mit dem ersten Textstück des
+Modells und hält die Verbindung durch regelmäßige Lebenszeichen offen.
+
 Zwei Erfolgsmaßstäbe der Stufe, beide in der EVIDENCE:
 
 1. Eigene Sicht: ein Skript stellt zwei Fragen über `POST /chat` in derselben Sitzung, und die
@@ -58,7 +64,7 @@ Zwei Erfolgsmaßstäbe der Stufe, beide in der EVIDENCE:
 | NZ5 | Keine Änderung an der skiLL.Md-Bibliothek | Fremdes Repository, nur lesend genutzt |
 | NZ6 | Kein TLS im Prozess | Dienst lauscht auf `127.0.0.1`; TLS gehört vor den Dienst (RIS11) |
 | NZ7 | `GetExtendedAgentCard` wird nicht implementiert | Die Card ist statisch und vollständig öffentlich; die Methode aus Q4 wird nicht gebraucht. Ein Aufruf antwortet `-32004` (R76) |
-| NZ8 | **Offen (D4), von mir gesetzt, nie gefragt:** Streaming über die Fassade wird abgelehnt | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (Grenze des Modell-Clients, `llm.py` nutzt keinen Strom). Ein `stream: true` bekommt deshalb heute 422. Ob stattdessen ein SSE-Strom angeboten werden soll — echt aus dem Modell oder erst nach Abschluss des Laufs —, ist **nicht entschieden** (§10.2). `GET /v1/models` wird angeboten, `POST /v1/completions` und `POST /v1/embeddings` nicht |
+| NZ8 | **Von mir gesetzt (nie gefragt), am 2026-12-10 durch c ersetzt:** Streaming über die Fassade wird abgelehnt | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (Grenze des Modell-Clients, `llm.py` nutzt keinen Strom). Ein `stream: true` bekommt deshalb heute 422. Ob stattdessen ein SSE-Strom angeboten werden soll — echt aus dem Modell oder erst nach Abschluss des Laufs —, ist **nicht entschieden** (§10.2). `GET /v1/models` wird angeboten, `POST /v1/completions` und `POST /v1/embeddings` nicht |
 | NZ9 | Keine Benutzerverwaltung (Registrierung, Rollen, Rechte je Werkzeug) | Frank hat JWT gewählt (E10): geprüft werden Signatur, Ablauf und `sub`. Wer Rechte je Benutzer braucht, betreibt das vor dem Dienst |
 | NZ10 | Keine Änderung am Verhalten der bestehenden Wege durch `--http` | `serve` ohne den Schalter muss sich unverändert verhalten; die HTTP-API ist ein Zusatz, kein Umbau (R77, R82). „Unverändert" heißt **strukturgleich nach Entfernen flüchtiger Felder** (`id`, `contextId`, `statusTimestamp`, `artifactId`), nicht byte-gleich: diese Felder entstehen bei jedem Aufruf neu |
 | NZ11 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1: „werden nicht durchgereicht", E11) | Ein `tools`-Feld in der Anfrage wird abgelehnt (R85). Fremde Werkzeugschemata auszuführen hieße, beliebigen Code aus dem Rumpf gegen den Agenten zu richten (N3). Ein Durchreichen ist damit ausgeschlossen, nicht nur aufgeschoben |
@@ -271,7 +277,7 @@ Festlegungen, die nicht in Q6 stehen und deshalb hier entschieden sind:
 | `user` | Name der Sitzung; fehlt er, gilt `sub` aus dem JWT (R84) |
 | `model` | wird nicht ausgewertet; die Antwort nennt `skillagent`, weil das Modell aus der Konfiguration kommt |
 | `tools`, `tool_choice`, `functions` | 422 mit dem Hinweis, dass die Fassade keine fremden Werkzeuge ausführt (NZ11) |
-| `stream: true` | heute 422 mit dem Hinweis, dass dieser Agent nicht streamt; **offen (D4)** |
+| `stream: true` | heute 422 mit dem Hinweis, dass dieser Agent nicht streamt; **offen, am 2026-12-10 entschieden (c)** |
 | `max_tokens`, `temperature`, `n`, `stop` | werden angenommen und **ignoriert**; es gelten `max_tokens` und `temperature` aus §5. Die Antwort meldet in `usage` Nullen, weil dieser Agent keine Token zählt |
 | Werkzeugspur | nicht Teil der Antwort; sie steht im Werkzeugprotokoll der Sitzung (R20) |
 
@@ -504,6 +510,18 @@ Teil der Prüfung in R71 und R76.
 | R93 | `GET /v1/models` antwortet mit `{"object":"list","data":[{"id":"skillagent","object":"model","owned_by":"skillagent"}]}` und verlangt wie die übrigen Fassaden-Pfade einen Token; damit findet ein fremder Client das Modell ohne Handkonfiguration | ST7 |
 | R94 | Fehler auf den Fassaden-Pfaden kommen im OpenAI-Format (`{"error":{"message":…,"type":…,"code":…}}`), nicht als FastAPI-`detail`; geprüft für 401, 422 (leere Nachricht, `tools`, `stream:true`) und 413; die deutschen Texte aus `/chat` bleiben unverändert deutsch | ST7 |
 
+### 6.14 Streaming aus dem Modell (Stufe 8, durch E13 beauftragt)
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R95 | `llm.py` liest den OpenAI-Strom (`stream: true`): Textstücke kommen als `choices[0].delta.content`, Werkzeugaufrufe als `delta.tool_calls` mit `index`, `id`, `function.name` und Bruchstücken von `arguments`, die zusammengesetzt werden; `finish_reason` beendet den Zug. Ein Test gegen einen aufgezeichneten Strom prüft Reihenfolge und Zusammensetzung | ST8 |
+| R96 | `POST /v1/chat/completions` mit `stream: true` antwortet `text/event-stream`; jedes Ereignis ist `data: {"id","object":"chat.completion.chunk","created","model","choices":[{"index":0,"delta":…,"finish_reason":…}]}`; das letzte Ereignis ist `data: [DONE]`. `delta` trägt zuerst `{"role":"assistant"}`, dann Textstücke, am Ende `finish_reason` | ST8 |
+| R97 | Der Strom sendet mindestens alle `api.stream_ping_s` Sekunden ein Lebenszeichen (`: ping`), auch wenn das Modell gerade nichts liefert; der Kopf trägt `X-Accel-Buffering: no` und `Cache-Control: no-cache` | ST8 |
+| R98 | Ein Zug, der Werkzeuge verlangt, wird vollständig ausgeführt: Werkzeugtexte erscheinen **nicht** als Assistententext im Strom, die Werkzeugspur steht danach im Protokoll (R20); der Strom endet mit der Antwort des letzten Zuges | ST8 |
+| R99 | Scheitert der Lauf nach dem ersten Byte (Modellfehler, `max_turns`), endet der Strom mit einem Ereignis `data: {"error":{…}}` und danach `data: [DONE]`; der Statuscode bleibt 200, weil die Kopfzeilen schon gesendet sind. Vor dem ersten Byte gilt weiter `LLMError` → 502 | ST8 |
+| R100 | Ein Client, der den Strom abbricht, beendet den Lauf nicht hart: die Sitzung bleibt lesbar, ein zweiter Aufruf derselben Sitzung sieht die bisherigen Nachrichten (R22), und der Lauf endet ohne Ausnahme im Server | ST8 |
+| R101 | Ohne `stream` bleibt alles wie in R77–R94: gleiche Antwortform, gleiche Fehler, gleiche Abdeckung. Der Umschalter ist eine Konfigurationszeile (`api.stream_ping_s`), kein zweiter Code-Weg in der Fassade | ST8 |
+
 ## 7. Invarianten
 
 | ID | Invariante |
@@ -523,6 +541,7 @@ Teil der Prüfung in R71 und R76.
 | N13 | Die HTTP-API öffnet keinen neuen Schreibweg: ein schreibendes Werkzeug endet dort wie in jedem Serverbetrieb bei „wartet_freigabe" (R80, R84, §4.3) |
 | N14 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1, bestätigt) und streamt derzeit nicht (D4, offen); beide Punkte werden abgelehnt statt still ignoriert (R85, NZ8, NZ11) |
 | N15 | Ein JWT wird nur mit festgelegtem Algorithmus (HS256) und geprüfter Signatur angenommen; `sub` und `exp` werden geprüft (R81, R86) |
+| N17 | Ein Strom bricht nie mitten in einem Textstück ab: nach dem ersten Byte endet er immer mit einem abschließenden Ereignis und `[DONE]` (R99) |
 | N16 | Ein Sitzungsname ist ein Dateiname: er wird abgebildet, gekürzt und mit einem Präfix je Weg versehen, bevor daraus ein Pfad wird (R87, R90, N3) |
 
 ## 8. Alternativen
@@ -543,6 +562,8 @@ Teil der Prüfung in R71 und R76.
 | ALT12 | Anmeldung mit einem gemeinsamen Token (`api.token`) | Durch E10 verworfen: ein gemeinsames Token trägt weder `sub` noch `exp`, lässt sich nicht befristen und sagt im Protokoll nicht, wer angefragt hat. JWT kostet eine Bibliothek (`pyjwt`) und ~40 Zeilen |
 | ALT13 | JWT-Prüfung über JWKS eines fremden Ausstellers | Mehr Betrieb (Schlüsselabruf, Zwischenspeicher, Ausfall) für einen Dienst, der auf Loopback läuft. HS256 mit einem Schlüssel aus der Umgebung genügt; ein Wechsel wäre ein eigener Auftrag |
 | ALT14 | Sitzungslose Fassade, jeder Aufruf ohne Gedächtnis | Der Agent führt seine Vorgeschichte in der Sitzung (R22); eine Fassade ohne Sitzung verlöre genau die Fähigkeit, die dieses Projekt von einem einzelnen Modellaufruf unterscheidet. Die Sitzung kommt aus `user` oder `sub` (R84) |
+| ALT15 | SSE-Strom erst nach dem Laufende (D4 b) | Durch D4 = c verworfen: die Wartezeit bleibt, und genau sie erzeugt die 504 hinter Ingress und Rückspiegel |
+| ALT16 | Nur `/chat` erweitern, Fassade bleibt JSON | Durch D4 = c verworfen: Franks Begründung nennt den Betrieb, nicht den Endpunkt; die Fassade ist der Weg, den fremde Werkzeuge nutzen |
 
 ## 9. Risiken
 
@@ -569,6 +590,9 @@ Teil der Prüfung in R71 und R76.
 | RIS19 | Die Fassade wird für beliebige Zwecke missbraucht (Prompt-Injection im Rumpf, lange Läufe) | Der Rumpf ist nach N3 Fremdtext; Werkzeuge des Aufrufers werden abgelehnt (N14); `max_turns`/`max_tokens` begrenzen den Lauf; keine Ratenbegrenzung — sie gehört vor den Dienst (RIS11) |
 | RIS20 | DNS-Rebinding: eine fremde Seite lässt den Browser `127.0.0.1:<port>/chat` aufrufen und liest die Antwort | `Host`-Prüfung gegen das Bindepaar (R88); JWT in jedem Betrieb (R81), das ein Browser ohne Kenntnis des Tokens nicht mitbringt. Grenze: ein lokales Programm, das den Token lesen kann, bleibt berechtigt |
 | RIS21 | Sitzungsname aus dem Rumpf wird zum Dateipfad | Abbildung auf `a-zA-Z0-9._-`, Kürzung auf 64, Präfix je Weg, Ablehnung von `/`, `\` und `..` mit 422 (R87, R90, N16); Test schreibt gegen `../x` und einen absoluten Pfad |
+| RIS22 | Ein Rückspiegel oder Ingress puffert den Strom und die 504 bleibt | `X-Accel-Buffering: no`, `Cache-Control: no-cache`, Lebenszeichen alle `api.stream_ping_s` Sekunden; Prüfung im Echtlauf mit `curl --no-buffer` und Zeitmessung bis zum ersten Byte |
+| RIS23 | Fehler nach dem ersten Byte können den Statuscode nicht mehr ändern | N17 und R99: Abschlussereignis mit `error` und `[DONE]`, Statuscode 200; die EVIDENCE nennt den Fall |
+| RIS24 | Ein Zug mit Werkzeugaufrufen liefert lange kein Textstück | Die Lebenszeichen aus R97 laufen auch dann; die Zeit bis zum ersten Byte wird gemessen und in der EVIDENCE genannt |
 
 ## 10. Entscheidungen
 
@@ -576,27 +600,27 @@ Teil der Prüfung in R71 und R76.
 
 | ID | Datum | Entscheidung | betroffene Stellen |
 |---|---|---|---|
-| E1 | 2026-12-10 | Projektname `skillagent`, Pfad `~/projects/skillagent`, Repo `FBR65/skillagent`, MIT, privat | §12, §15 |
-| E2 | 2026-12-10 | Zusätzlich MCP-Server bauen (Stufe 5) | §4, §6.8, §11 |
-| E3 | 2026-12-10 | Gedächtnis als verlinktes Markdown-Wiki nach Q7 statt Faktenliste, ohne Embeddings | §4.2, §6.5, NZ3, ALT6, ALT7, N11 |
-| E4 | 2026-12-10 | A2A mit Streaming (`SendStreamingMessage`, `SubscribeToTask`) in Stufe 6 | §6.11, §11, R72 |
-| E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft (Werkzeugfolgen in §5.1 und `evidence/ST-G.md`) | §5.1, R69, RIS12 |
-| E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 |
+| E1 | 2026-12-10 | Projektname `skillagent`, Pfad `~/projects/skillagent`, Repo `FBR65/skillagent`, MIT, privat | §12, §15 — Beleg: „Freigabe“ auf SPEC Revision 5, die diesen Punkt enthielt |
+| E2 | 2026-12-10 | Zusätzlich MCP-Server bauen (Stufe 5) | §4, §6.8, §11 — Beleg: „Freigabe ST5“ |
+| E3 | 2026-12-10 | Gedächtnis als verlinktes Markdown-Wiki nach Q7 statt Faktenliste, ohne Embeddings | §4.2, §6.5, NZ3, ALT6, ALT7, N11 — Beleg: „D3 LLM Wiki“ |
+| E4 | 2026-12-10 | A2A mit Streaming (`SendStreamingMessage`, `SubscribeToTask`) in Stufe 6 | §6.11, §11, R72 — Beleg: „D4 b -> ST 6“ |
+| E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft (Werkzeugfolgen in §5.1 und `evidence/ST-G.md`) | §5.1, R69, RIS12 — Beleg: „Freigabe ST1“ (enthielt die Profiltabelle) |
+| E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 — Beleg: „RIS3 ja“ |
 | E7 | 2026-12-10 | MCP-Client selbst implementiert statt SDK-Client; SDK bleibt für den Server (ST5). Grund: der SDK-Client 2.3.0 setzt die geforderten Kopfzeilen nicht (gemessen, siehe §4) | §4, ALT4, §6.7 |
-| E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 |
-| E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade: NZ11 (D1, bestätigt) und NZ8 (D4, offen) | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 |
+| E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 — Beleg: „Nutzung des Agents“, „JSON“, „serve --http“ |
+| E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade: NZ11 (D1, bestätigt) und NZ8 (D4, offen) | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 — Beleg: „beides“ |
 | E10 | 2026-12-10 | Anmeldung an der HTTP-API mit **JWT** (Franks Antwort „bei Nutzung der FastAPI JWT"). Offen und als Vorschlag geführt: das Verfahren HS256 mit gemeinsamem Geheimnis sowie `api.jwt_subjects` und `skillagent token` (§10.2) | §4.4, §5, R81, R86, NZ9, N15, ALT12, ALT13, RIS18 |
 | E11 | 2026-12-10 | Die OpenAI-Fassade reicht `tools`, `tool_choice` und `functions` **nicht** durch; ein solches Feld wird mit 422 abgewiesen (D1: „tools werden nicht durchgereicht“) | §4.4, R85, NZ11, N14 |
 | E12 | 2026-12-10 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token`, Einschränkung über `api.jwt_subjects` (D2: „ich folge dem Vorschlag“) | §4.4, §5, R81, R86, N15 |
+| E13 | 2026-12-10 | Streaming aus dem Modell statt Ablehnung (Antwort „c“): `llm.py` liest den OpenAI-Strom, die Fassade liefert SSE. Franks Wort: „D4 c <- sonst kann das System nie in einem OpenShift Cluster laufen ohne ständige 504“ | §6.14, R95–R101, N17, ST8, RIS22–RIS24, ALT15, ALT16 |
 
 ### 10.2 Offen
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| D4 | Streaming über die Fassade: `stream: true` heute 422 (NZ8). Soll ein SSE-Strom angeboten werden? | von mir gesetzt, nie gefragt. Drei Formen: **(a)** weiter ablehnen; **(b)** Strom erst nach dem Laufeende, jeder Textblock als `choices[0].delta` mit `[DONE]` — fremde Clients laufen, aber die Wartezeit bleibt; **(c)** echter Strom aus dem Modell — `llm.py` auf `stream: true` umbauen, Werkzeugschleife mit Strömen, deutlich mehr Arbeit und neue Tests | „D4 a", „D4 b" oder „D4 c" |
-| — | keine | Die drei Fragen vom 2026-12-10 sind beantwortet (E11, E12, §11) | Bau von ST7 kann beginnen |
+| D5 | Soll auch `POST /chat` streamen? Franks 504-Grund gilt für diesen Weg genauso, aber er hat nur die Fassade genannt | drei Formen: **(a)** nein, JSON bleibt; **(b)** NDJSON (eine Zeile je Textstück, `{"typ":"ende"}` am Ende); **(c)** SSE wie die Fassade | „D5 a“, „D5 b“ oder „D5 c“ |
 
-Stille ist keine Freigabe. Die drei Antworten vom 2026-12-10 lauten: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“.
+Stille ist keine Freigabe. Gegeben am 2026-12-10: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, „D4 c“. Offen ist nur noch, ob auch `/chat` streamt.
 
 ## 11. Stufen
 
@@ -612,6 +636,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen |
+| ST8 | Streaming: Strom im Modell-Client, SSE in der Fassade, Lebenszeichen, Fehler im Strom, Abbruch durch den Client | R95–R101 | etwa 5 h für 7 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Nach ST1 wird neu geschätzt (gemessene Zeit
@@ -683,6 +708,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | Testgesundheit | `uv run pytest -p randomly` zweimal | gleiches Ergebnis |
 | Optionale Abhängigkeit | `uv run --no-extra http pytest -q` (ohne FastAPI) | gleiche Zahl grün, `--http` endet mit Exitcode 1 und Hinweis (R82) |
 | Sitzungsname | `grep -c '\*\*\*' SPEC.md` und ein Test mit `sitzung="../../x"` | 0 Maskierungsreste, 422 ohne Datei (R87) |
+| Herkunft der Entscheidungen | `python3 scripts/check_user_decisions.py` (auch als Test) | 0 Entscheidungen ohne Beleg; jede Zeile zitiert eine Äußerung, nennt eine Messung oder ist als Setzung mit offener Frage markiert |
 | Geheimnisse | Durchsicht des Diff auf Schlüsselmuster | kein Treffer, keine echten Notizinhalte in Fixtures |
 
 ## 14. Was ich von Frank brauche
@@ -707,7 +733,7 @@ Stille ist keine Freigabe.
 | 8 | 2026-12-10 | Fresh-Eyes-Runde 1 (1 Blocker, 11 Major, 3 Nit; `~/.hermes/reviews/skillagent/SPEC-2026-12-10-r1.md`) eingearbeitet: Sitzungsname als Dateiname (R87, N16, N3, RIS21), Statuszeile auf den Bauzustand, `cloud`-Messwert in §5.1, JWT in jedem Betrieb plus `Host`-Prüfung (R81, R88, RIS20), NZ2 präzisiert, Lauf im Arbeitsfaden (R89, `api.max_concurrent_runs`), `wartet_freigabe` einheitlich als `stop_reason` statt 409 (R80, §4.3), geschützte Pfade aufgezählt (R81), „strukturgleich" statt „byte-gleich" (NZ10, R77), Sitzungspräfix und gemeinsame Sperre (R90), Nutzen und Erfolgsmaßstab in §1.1, ST4 auf 18, §10.2 auf E1–E10, Codetabelle in §6.9. Der Befund „Maskierungsrest in R81" war ein Artefakt des Berichts, nicht des Dokuments |
 | 9 | 2026-12-10 | Fresh-Eyes-Runde 2 (1 Blocker, 3 Major, 4 Nit) eingearbeitet: JWT nur auf den FastAPI-Pfaden, A2A-Card und `/rpc` behalten `a2a.token` (R81, §4.4) — der Blocker; `--http` und `--mcp` schließen einander aus (R91); Sitzungsdatei an `sub` gebunden (R92, §4.4); Fassade mit `GET /v1/models` und OpenAI-Fehlerformat (R93, R94, NZ8); zweiter Erfolgsmaßstab mit dem `openai`-SDK (§1.1, §12.3); Routing-Block um die Fassade ergänzt; `mcp`-Begründung auf die Serverseite eingeschränkt; `--ttl` in Sekunden mit Vorrang vor `api.jwt_ttl_s`; Kürzung auf den fertigen Dateinamen bezogen. ST7 auf 18 Anforderungen und 5,5 h |
 | 10 | 2026-12-10 | Die drei Fragen beantwortet, E11 und E12 eingetragen, ST7 freigegeben und gebaut |
-| 11 | 2026-12-10 | Nach Franks Frage nach der Herkunft: NZ8 ist **keine Entscheidung**, sondern meine Setzung aus Revision 7 (beim Einarbeiten von „beides“). Als offene Frage D4 nachgetragen, mit drei baubaren Formen; `stream: true` → 422 bleibt heutiges Verhalten, bis du entschieden hast |
+| 11 | 2026-12-10 | Nach Franks Frage nach der Herkunft: NZ8 ist **keine Entscheidung**, sondern meine Setzung aus Revision 7 (beim Einarbeiten von „beides“). Als offene Frage nachgetragen, mit drei baubaren Formen; `stream: true` → 422 bleibt heutiges Verhalten, bis du entschieden hast |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
