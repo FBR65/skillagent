@@ -43,6 +43,7 @@ class A2AApp:
         agent_factory: AgentFactory,
         skills: list[dict[str, Any]] | None = None,
         streaming: bool = False,
+        ping_s: float = 15.0,
     ) -> None:
         """Wire the server; nothing listens yet."""
         self.config = config
@@ -50,6 +51,7 @@ class A2AApp:
         self.agent_factory = agent_factory
         self.skills = skills or []
         self.streaming = streaming
+        self.ping_s = max(0.05, float(ping_s))
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
 
@@ -211,6 +213,7 @@ class A2AApp:
             return "data: " + json.dumps(rahmen) + "\n\n"
 
         frist = time.time() + STREAM_TIMEOUT_S
+        naechstes_ping = time.monotonic() + self.ping_s
         yield sende({"task": first_doc})
         while True:
             aktuell = self.store.get(aufgabe.id)
@@ -257,6 +260,9 @@ class A2AApp:
                     }
                 )
                 return
+            if time.monotonic() >= naechstes_ping:
+                yield ": ping\n\n"
+                naechstes_ping = time.monotonic() + self.ping_s
             yield sende(
                 {
                     "statusUpdate": {

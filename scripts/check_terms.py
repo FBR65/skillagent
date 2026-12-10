@@ -113,9 +113,7 @@ def main(argv: list[str]) -> int:
                     erfolg.setdefault(lit, []).append(kid)
 
         for lit in sorted(set(fehler) & set(erfolg)):
-            konflikte.append(
-                f"{lit}: Fehlercode in {fehler[lit]}, Erfolg/Strom in {erfolg[lit]}"
-            )
+            konflikte.append(f"{lit}: Fehlercode in {fehler[lit]}, Erfolg/Strom in {erfolg[lit]}")
 
     if konflikte:
         print("\nWIDERSPRUCH:")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 from typing import Any
@@ -151,7 +152,7 @@ def test_r78_chat_returns_answer_and_trace(config: AgentConfig) -> None:
     daten = antwort.json()
     assert daten["antwort"].startswith("Der Kurs startet")
     assert daten["stop_reason"] == "stop"
-    assert daten["sitzung"] == "http-alice-b1"
+    assert daten["sitzung"] == session_name("alice", "b1")
     assert daten["schritte"] == 1
     assert isinstance(daten["werkzeuge"], list)
     assert agent.fragen == ["Wann startet der Kurs?"]
@@ -346,8 +347,8 @@ def test_r84_facade_uses_user_as_session(config: AgentConfig) -> None:
         json={"messages": [{"role": "user", "content": "hallo"}], "user": "browser"},
     )
     assert antwort.status_code == 200
-    assert gesehen == ["http-alice-browser"]
-    assert (cfg.memory_dir / "sessions" / "http-alice-browser.jsonl").exists()
+    assert gesehen == [session_name("alice", "browser")]
+    assert (cfg.memory_dir / "sessions" / f"{session_name('alice', 'browser')}.jsonl").exists()
 
 
 def test_r85_tools_are_refused(config: AgentConfig) -> None:
@@ -361,13 +362,14 @@ def test_r85_tools_are_refused(config: AgentConfig) -> None:
         assert "error" in antwort.json()
 
 
-def test_r85_stream_is_refused(config: AgentConfig) -> None:
+def test_r85_stream_is_served_as_sse(config: AgentConfig) -> None:
     client = _client(_config(config), EchoAgent(), token=_token())
     antwort = client.post(
         "/v1/chat/completions",
         json={"messages": [{"role": "user", "content": "hallo"}], "stream": True},
     )
-    assert antwort.status_code == 422
+    assert antwort.status_code == 200
+    assert antwort.headers["content-type"].startswith("text/event-stream")
 
 
 def test_r85_message_without_user_role_is_refused(config: AgentConfig) -> None:
@@ -411,8 +413,8 @@ def test_r87_finished_file_name_is_at_most_64_characters(config: AgentConfig) ->
     lang = "s" * 100
     fertig = session_name("alice", lang)
     assert len(fertig) <= 64
-    assert fertig.startswith("http-alice-")
-    assert session_name("alice", "") == "http-alice-default"
+    assert re.fullmatch(r"http-alice-[0-9a-f]{6}-[A-Za-z0-9._-]+", fertig), fertig
+    assert session_name("alice", "").endswith("-default")
 
 
 def test_r88_foreign_host_header_is_refused(config: AgentConfig) -> None:
@@ -445,7 +447,10 @@ def test_r92_sessions_are_separate_per_subject(config: AgentConfig) -> None:
         client.headers["Authorization"] = f"Bearer {_token(sub)}"
         assert client.post("/chat", json={"frage": "hallo", "sitzung": "gleich"}).status_code == 200
     dateien = {p.name for p in (app_config.memory_dir / "sessions").iterdir()}
-    assert {"http-alice-gleich.jsonl", "http-bob-gleich.jsonl"} <= dateien
+    assert {
+        f"{session_name('alice', 'gleich')}.jsonl",
+        f"{session_name('bob', 'gleich')}.jsonl",
+    } <= dateien
 
 
 def test_api_without_fastapi_reports_a_hint(

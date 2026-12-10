@@ -3,14 +3,32 @@
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 LINK = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
 REQUIRED_FRONTMATTER = ("title", "created", "updated")
+
+
+SCHREIBSPERRE = threading.Lock()
+"""Das Wiki ist eine Ablage für alle Sitzungen; Schreibvorgänge laufen nacheinander (R109)."""
+
+
+def _mit_sperre(fn: Any) -> Any:
+    """Serialisiert einen Schreibvorgang prozessweit (R109)."""
+
+    @functools.wraps(fn)
+    def huelle(self: Any, *args: Any, **kwargs: Any) -> Any:
+        with SCHREIBSPERRE:
+            return fn(self, *args, **kwargs)
+
+    return huelle
 
 
 class WikiError(Exception):
@@ -136,6 +154,7 @@ class Wiki:
 
     # ---------------------------------------------------------------- schreiben
 
+    @_mit_sperre
     def write(
         self,
         slug: str,

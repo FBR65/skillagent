@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,12 +25,39 @@ class ToolCall:
 
 
 @dataclass
+class StreamPiece:
+    """Ein Stück aus dem Strom: Text jetzt, Werkzeuge am Ende (R95)."""
+
+    text: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    finish_reason: str | None = None
+
+
+@dataclass
 class LLMResponse:
     """One assistant turn."""
 
     content: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     finish_reason: str = "stop"
+
+
+def iter_sse(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
+    """Lies `data:`-Zeilen eines SSE-Stroms und liefere die JSON-Rümpfe (R95)."""
+    for zeile in lines:
+        if not zeile.startswith("data:"):
+            continue
+        roh = zeile[len("data:") :].strip()
+        if not roh:
+            continue
+        if roh == "[DONE]":
+            return
+        try:
+            rumpf = json.loads(roh)
+        except ValueError as exc:
+            raise LLMError(f"Stromzeile ist kein JSON: {_excerpt(roh)}") from exc
+        if isinstance(rumpf, dict):
+            yield rumpf
 
 
 def build_request(
@@ -150,3 +178,61 @@ class ChatClient:
             except ValueError as exc:
                 raise LLMError(f"Antwort ist kein JSON: {_excerpt(response.text)}") from exc
             return parse_response(payload)
+
+    def stream(
+        self,
+        messages: Sequence[dict[str, Any]],
+        tools: Sequence[dict[str, Any]] = (),
+    ) -> Iterator[StreamPiece]:
+        """Sendet den Auftrag mit `stream: true` und liefert Stücke (R95)."""
+        body = build_request(
+            model=self.model,
+            messages=messages,
+            tools=tools,
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+        )
+        body["stream"] = True
+        puffer: dict[int, dict[str, str]] = {}
+        with self._client.stream(
+            "POST", f"{self.base_url}/chat/completions", json=body
+        ) as response:
+            if response.status_code >= 400:
+                response.read()
+                text = _excerpt(response.text)
+                if response.status_code == 429:
+                    raise LLMError(f"HTTP 429: {text}")
+                if "tools" in text.lower() or "tool_choice" in text.lower():
+                    raise LLMError(
+                        f"HTTP {response.status_code}: Endpunkt unterstützt keine "
+                        f"Werkzeugaufrufe für das Modell {self.model!r}. Antwort: {text}"
+                    )
+                raise LLMError(f"HTTP {response.status_code}: {text}")
+            for rumpf in iter_sse(response.iter_lines()):
+                try:
+                    choice = rumpf["choices"][0]
+                except (KeyError, IndexError):
+                    continue
+                delta = choice.get("delta") or {}
+                for roh in delta.get("tool_calls") or []:
+                    platz = puffer.setdefault(
+                        int(roh.get("index") or 0), {"id": "", "name": "", "arguments": ""}
+                    )
+                    platz["id"] = str(roh.get("id") or platz["id"])
+                    funktion = roh.get("function") or {}
+                    platz["name"] = str(funktion.get("name") or platz["name"])
+                    platz["arguments"] += str(funktion.get("arguments") or "")
+                text = str(delta.get("content") or "")
+                ende = choice.get("finish_reason")
+                if text:
+                    yield StreamPiece(text=text, finish_reason=ende)
+                elif ende:
+                    yield StreamPiece(finish_reason=ende)
+        if puffer:
+            yield StreamPiece(
+                tool_calls=[
+                    ToolCall(id=teil["id"], name=teil["name"], arguments=teil["arguments"])
+                    for _, teil in sorted(puffer.items())
+                ],
+                finish_reason="tool_calls",
+            )

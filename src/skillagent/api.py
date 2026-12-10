@@ -1,6 +1,7 @@
 """Optional HTTP API (FastAPI). Loaded only by `serve --http` (SPEC §4.4, R77–R94)."""
 
 import asyncio
+import hashlib
 import json
 import re
 import threading
@@ -51,11 +52,16 @@ def _clean(value: str) -> str:
 
 
 def session_name(sub: str, name: str) -> str:
-    """Build `http-<sub>-<name>`, at most 64 characters (R87, R92, N16)."""
-    sub_teil = _clean(sub)[:24] or "anon"
-    praefix = f"http-{sub_teil}-"
+    """Build `http-<slug>-<6 hex>-<name>`, at most 64 characters (R87, R92, R108, N16).
+
+    Der Hash über den **rohen** `sub` macht Namen eindeutig, auch wenn zwei Subjekte sich nur
+    in Zeichen unterscheiden, die auf `_` abgebildet werden (`a:b` gegen `a_b`, R108).
+    """
+    sub_teil = _clean(sub)[:16] or "anon"
+    kennung = hashlib.sha256(sub.encode("utf-8")).hexdigest()[:6]
+    praefix = f"http-{sub_teil}-{kennung}-"
     frei = _clean(name).strip("._-") or "default"
-    return praefix + frei[: MAX_SESSION_FILE - len(praefix)]
+    return praefix + frei[: max(1, MAX_SESSION_FILE - len(praefix))]
 
 
 def check_session_name(name: str) -> None:
@@ -75,6 +81,8 @@ class _Runner:
         self.config = config
         self.factory = factory
         self.slots = threading.BoundedSemaphore(max(1, config.api_max_concurrent_runs))
+        self.waiting = 0
+        self.waiting_guard = threading.Lock()
         self.locks: dict[str, threading.Lock] = {}
         self.locks_guard = threading.Lock()
         self._tools = -1
@@ -92,9 +100,32 @@ class _Runner:
                 self._tools = len(registry.names()) if registry is not None else 0
             return self._tools
 
-    def run(self, session: str, question: str) -> tuple[str, str, int]:
+    def begin(self) -> None:
+        """Reserve a run slot or queue place; full queue means 429 (R89, R103, R110)."""
+        with self.waiting_guard:
+            if self.slots.acquire(blocking=False):
+                return
+            if self.waiting >= self.config.api_max_queued_requests:
+                raise _Fehler(
+                    429,
+                    "Zu viele Anfragen: "
+                    f"{self.config.api_max_concurrent_runs} laufen, "
+                    f"{self.waiting} warten. Später erneut versuchen.",
+                )
+            self.waiting += 1
+        self.slots.acquire()
+        with self.waiting_guard:
+            self.waiting -= 1
+
+    def end(self) -> None:
+        """Give the slot back."""
+        self.slots.release()
+
+    def run(
+        self, session: str, question: str, deadline: float | None = None
+    ) -> tuple[str, str, int]:
         """Run the loop synchronously; returns text, stop reason and steps."""
-        with self.slots, self._lock(session):
+        with self._lock(session):
             agent = self.factory(session)
             antwort = agent.ask(question)
             store = getattr(agent, "store", None)
@@ -114,6 +145,203 @@ class _Runner:
             for zeile in ToolLogger(self.config.memory_dir).lines()
             if zeile.get("session") == session
         ]
+
+
+LOKALE_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+
+
+def _ist_lokal(host: str) -> bool:
+    """Prüft, ob der Bind auf der eigenen Maschine liegt (R77: dann darf /health Details nennen)."""
+    return host.strip("[]") in {h.strip("[]") for h in LOKALE_HOSTS}
+
+
+def _erlaubte_hosts(config: AgentConfig) -> tuple[str, ...]:
+    """Hosts, die die `Host`-Kopfzeile tragen darf (R88)."""
+    if config.api_allowed_hosts:
+        return config.api_allowed_hosts
+    return (f"{config.a2a_host}:{config.a2a_port}", f"localhost:{config.a2a_port}")
+
+
+def _host_erlaubt(host: str, erlaubt: tuple[str, ...]) -> bool:
+    """Prüft die `Host`-Kopfzeile; `*` steht für den Port, ein Eintrag ohne Port für jeden (R88)."""
+    if not host:
+        return False
+    name, _, port = host.partition(":")
+    for eintrag in erlaubt:
+        e_name, _, e_port = eintrag.partition(":")
+        if e_name != name:
+            continue
+        if not e_port or e_port == "*" or e_port == port:
+            return True
+    return False
+
+
+def _sse(daten: Any) -> str:
+    """Baut eine `data:`-Zeile (R96)."""
+    text = daten if isinstance(daten, str) else json.dumps(daten, ensure_ascii=False)
+    return f"data: {text}\n\n"
+
+
+def _strom_antwort(
+    lauf: _Runner,
+    sitzung: str,
+    frage: str,
+    frist: float,
+    ping_s: float,
+    art: str,
+) -> Any:
+    """Baut die SSE-Antwort für `/chat` (art="chat") oder die Fassade (art="fassade").
+
+    Der Agentenlauf läuft in einem eigenen Faden; der Strom liest aus einer Warteschlange und
+    sendet Lebenszeichen, solange das Modell schweigt (R97, R102). Bricht der Client ab, wird
+    `abbruch` gesetzt und der Lauf endet beim nächsten Zugsende (R100).
+    """
+    from fastapi.responses import StreamingResponse
+
+    kennung = f"chatcmpl-{uuid.uuid4()}"
+    erzeugt = int(time.time())
+    kopf = {
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+        "Connection": "keep-alive",
+    }
+
+    async def verlauf() -> Any:
+        loop = asyncio.get_running_loop()
+        schlange: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        abbruch = threading.Event()
+
+        def arbeiter() -> None:
+            try:
+                agent = lauf.factory(sitzung)
+                for ereignis in agent.ask_stream(frage, deadline=frist, abort=abbruch):
+                    if abbruch.is_set():
+                        break
+                    loop.call_soon_threadsafe(schlange.put_nowait, ("ereignis", ereignis))
+            except BaseException as exc:  # noqa: BLE001 - jeder Fehler endet im Strom (R99)
+                loop.call_soon_threadsafe(schlange.put_nowait, ("fehler", _flat(str(exc))))
+            finally:
+                loop.call_soon_threadsafe(schlange.put_nowait, ("zu", None))
+
+        try:
+            threading.Thread(target=arbeiter, daemon=True, name="strom").start()
+            if art == "chat":
+                yield _sse({"typ": "start", "sitzung": sitzung})
+            else:
+                yield _sse(
+                    {
+                        "id": kennung,
+                        "object": "chat.completion.chunk",
+                        "created": erzeugt,
+                        "model": "skillagent",
+                        "choices": [
+                            {"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}
+                        ],
+                    }
+                )
+            while True:
+                try:
+                    art_ereignis, wert = await asyncio.wait_for(schlange.get(), timeout=ping_s)
+                except TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                if art_ereignis == "zu":
+                    break
+                if art_ereignis == "fehler":
+                    if art == "chat":
+                        yield _sse({"typ": "fehler", "message": wert})
+                    else:
+                        yield _sse(_openai_fehler_rumpf(502, wert))
+                    yield _sse("[DONE]")
+                    return
+                ereignis = wert
+                typ = ereignis.get("typ")
+                if art == "chat":
+                    if typ == "token":
+                        yield _sse({"typ": "token", "text": ereignis["text"]})
+                    elif typ == "werkzeug":
+                        rumpf_werkzeug = {
+                            "typ": "werkzeug",
+                            "name": ereignis["name"],
+                            "phase": ereignis["phase"],
+                        }
+                        if "ok" in ereignis:
+                            rumpf_werkzeug["ok"] = ereignis["ok"]
+                        yield _sse(rumpf_werkzeug)
+                    elif typ == "ende":
+                        yield _sse(
+                            {
+                                "typ": "ende",
+                                "stop_reason": ereignis.get("stop_reason", "stop"),
+                                "schritte": ereignis.get("schritte", 0),
+                                "sitzung": sitzung,
+                                "werkzeuge": ereignis.get("werkzeuge", []),
+                            }
+                        )
+                else:
+                    if typ == "token" and ereignis.get("text"):
+                        yield _sse(
+                            {
+                                "id": kennung,
+                                "object": "chat.completion.chunk",
+                                "created": erzeugt,
+                                "model": "skillagent",
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "delta": {"content": ereignis["text"]},
+                                        "finish_reason": None,
+                                    }
+                                ],
+                            }
+                        )
+                    elif typ == "ende":
+                        yield _sse(
+                            {
+                                "id": kennung,
+                                "object": "chat.completion.chunk",
+                                "created": erzeugt,
+                                "model": "skillagent",
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "delta": {},
+                                        "finish_reason": _fassade_grund(
+                                            str(ereignis.get("stop_reason", "stop"))
+                                        ),
+                                    }
+                                ],
+                            }
+                        )
+            yield _sse("[DONE]")
+        finally:
+            abbruch.set()
+            lauf.end()
+
+    return StreamingResponse(verlauf(), media_type="text/event-stream", headers=kopf)
+
+
+def _flat(text: str, limit: int = 300) -> str:
+    """Macht aus einer Fehlermeldung eine Zeile ohne Umbrüche (N5)."""
+    return " ".join(str(text).split())[:limit]
+
+
+def _fassade_grund(stop_reason: str) -> str:
+    """Abbildung der Gründe auf die Werte, die fremde Clients kennen (R96)."""
+    return {"max_turns": "length", "frist": "length", "abbruch": "stop"}.get(
+        stop_reason, stop_reason
+    )
+
+
+def _openai_fehler_rumpf(status: int, message: str) -> dict[str, Any]:
+    """Fehlerform der Fassade auch im Strom (R94, R99)."""
+    return {
+        "error": {
+            "message": message,
+            "type": "invalid_request_error" if status < 500 else "api_error",
+            "code": status,
+        }
+    }
 
 
 def _openai_error(status: int, message: str) -> Any:
@@ -179,6 +407,7 @@ def build_app(
         agent_factory = lambda session: build_agent(config, session)  # noqa: E731
     lauf = _Runner(config, agent_factory)
     app = FastAPI(title="skillagent", version="0.1.0")
+    app.state.runner = lauf
     wache = HTTPBearer(auto_error=False)
 
     def angemeldet(
@@ -192,9 +421,9 @@ def build_app(
     @app.middleware("http")
     async def pruefungen(request: Any, call_next: Any) -> Any:
         """Host check (R88) and body limit (R79) before any handler runs."""
-        erlaubt = {f"{config.a2a_host}:{config.a2a_port}", f"localhost:{config.a2a_port}"}
+        erlaubt = _erlaubte_hosts(config)
         host = request.headers.get("host", "")
-        if host not in erlaubt:
+        if not _host_erlaubt(host, erlaubt):
             return JSONResponse(
                 status_code=421,
                 content={"fehler": f"Unbekannter Host {host!r}. Erlaubt: {sorted(erlaubt)}"},
@@ -219,14 +448,20 @@ def build_app(
 
     @app.exception_handler(_Fehler)
     async def fehler_handler(request: Any, exc: Any) -> Any:
-        """Answer errors in the shape of the path (R94)."""
+        """Answer errors in the shape of the path (R94); 429 carries `Retry-After` (R103)."""
+        kopf = {"Retry-After": "5"} if exc.status == 429 else None
         if request.url.path.startswith("/v1/"):
-            return _openai_error(exc.status, exc.text)
-        return JSONResponse(status_code=exc.status, content={"fehler": exc.text})
+            antwort = _openai_error(exc.status, exc.text)
+            if kopf:
+                antwort.headers.update(kopf)
+            return antwort
+        return JSONResponse(status_code=exc.status, content={"fehler": exc.text}, headers=kopf)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        """Liveness without a token (R77)."""
+        """Liveness without a token (R77); details only on a local bind (api.hide_details)."""
+        if config.api_hide_details or not _ist_lokal(config.a2a_host):
+            return {"status": "ok"}
         return {"status": "ok", "modell": config.model, "werkzeuge": lauf.tool_count()}
 
     async def _rumpf(request: Any, erlaubt: set[str]) -> dict[str, Any]:
@@ -245,8 +480,9 @@ def build_app(
 
     @app.post("/chat")
     async def chat(request: Request, sub: str = Depends(angemeldet)) -> Any:  # noqa: B008
-        """One question in one session, with the tool trace (R78–R80)."""
-        rumpf = await _rumpf(request, {"frage", "sitzung"})
+        """One question in one session, with the tool trace (R78–R80, R104–R107)."""
+        frist = time.monotonic() + config.api_run_deadline_s
+        rumpf = await _rumpf(request, {"frage", "sitzung", "stream"})
         frage = str(rumpf.get("frage", "")).strip()
         if not frage:
             raise _Fehler(422, "Das Feld frage darf nicht leer sein.")
@@ -254,7 +490,21 @@ def build_app(
             sitzung = _sitzung(sub, rumpf.get("sitzung"))
         except ValueError as fehler:
             raise _Fehler(422, str(fehler)) from None
-        text, stop, schritte = await asyncio.to_thread(lauf.run, sitzung, frage)
+        if rumpf.get("stream") is True:
+            await asyncio.to_thread(lauf.begin)
+            return _strom_antwort(
+                lauf,
+                sitzung,
+                frage,
+                frist,
+                config.api_stream_ping_s,
+                "chat",
+            )
+        await asyncio.to_thread(lauf.begin)
+        try:
+            text, stop, schritte = await asyncio.to_thread(lauf.run, sitzung, frage, frist)
+        finally:
+            lauf.end()
         return {
             "antwort": text,
             "schritte": schritte,
@@ -273,7 +523,8 @@ def build_app(
 
     @app.post("/v1/chat/completions")
     async def completions(request: Request, sub: str = Depends(angemeldet)) -> Any:  # noqa: B008
-        """OpenAI-compatible view of the same agent (R84, R85)."""
+        """OpenAI-compatible view of the same agent (R84, R85, R96)."""
+        frist = time.monotonic() + config.api_run_deadline_s
         rumpf = await _rumpf(
             request,
             {
@@ -297,8 +548,6 @@ def build_app(
                     "Die Fassade führt keine Werkzeuge des Aufrufers aus. "
                     f"Entferne das Feld {verboten!r}.",
                 )
-        if rumpf.get("stream") is True:
-            raise _Fehler(422, "Dieser Agent streamt nicht. Entferne stream: true.")
         nachrichten = rumpf.get("messages")
         if not isinstance(nachrichten, list) or not nachrichten:
             raise _Fehler(422, "Das Feld messages fehlt oder ist leer.")
@@ -316,7 +565,21 @@ def build_app(
             sitzung = _sitzung(sub, rumpf.get("user"))
         except ValueError as fehler:
             raise _Fehler(422, str(fehler)) from None
-        text, stop, _schritte = await asyncio.to_thread(lauf.run, sitzung, frage)
+        if rumpf.get("stream") is True:
+            await asyncio.to_thread(lauf.begin)
+            return _strom_antwort(
+                lauf,
+                sitzung,
+                frage,
+                frist,
+                config.api_stream_ping_s,
+                "fassade",
+            )
+        await asyncio.to_thread(lauf.begin)
+        try:
+            text, stop, _schritte = await asyncio.to_thread(lauf.run, sitzung, frage, frist)
+        finally:
+            lauf.end()
         return {
             "id": f"chatcmpl-{uuid.uuid4()}",
             "object": "chat.completion",
@@ -342,6 +605,7 @@ def build_app(
             agent_factory=agent_factory,
             skills=[],
             streaming=True,
+            ping_s=config.api_stream_ping_s,
         ).app()
     app.mount("/", a2a_app)
     return app

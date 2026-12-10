@@ -79,7 +79,12 @@ Precedence: command line > environment > TOML file > profile > default.
 | `api.jwt_subjects` | — | `[]` | allowed `sub` values; empty allows any valid token |
 | `api.jwt_ttl_s` | `SKILLAGENT_API_JWT_TTL_S` | `3600` | default lifetime of `skillagent token` |
 | `api.max_concurrent_runs` | — | `4` | concurrent agent runs at the HTTP API |
+| `api.max_queued_requests` | — | `16` | waiting requests (JSON and stream) above `api.max_concurrent_runs`; beyond that 429 |
 | `api.max_body_bytes` | — | `1048576` | request body limit for `/chat` and the facade |
+| `api.run_deadline_s` | — | `300` | wall-clock budget per request, counted from arrival, waiting included |
+| `api.stream_ping_s` | — | `15` | seconds of silence before a `: ping` keeps the stream open |
+| `api.allowed_hosts` | `SKILLAGENT_API_ALLOWED_HOSTS` | bind pair | accepted `Host` values; `*` stands for the port |
+| `api.hide_details` | `SKILLAGENT_API_HIDE_DETAILS` | off | `/health` without model name and tool count |
 
 Profiles:
 
@@ -201,11 +206,24 @@ Rules the API enforces:
 
 - **No caller tools.** `tools`, `tool_choice` and `functions` are refused with 422; the facade
   returns finished answers, not tool calls.
-- **No streaming (open decision, not a settled limit).** `stream: true` answers 422 today;
-  whether an SSE stream should be offered is still open.
+- **Streaming on both paths.** `POST /chat` with `"stream": true` answers `text/event-stream`
+  with the catalog `start`, `token`, `werkzeug` (start/end), `ende`, `[DONE]`; the facade answers
+  `chat.completion.chunk` frames and ends with `finish_reason` and `[DONE]`. While the model is
+  silent the stream sends `: ping` every `api.stream_ping_s` seconds, so no proxy turns it into a
+  504 (R97, R102). An error after the first byte arrives as a `fehler` event and then `[DONE]`;
+  before the first byte the status code is the error (R99).
+- **A client that disconnects ends the run at the next turn boundary** (R100): no further model
+  call, the running turn and its tools finish, the session stays readable.
+- **One queue for both paths (R110).** `api.max_concurrent_runs` run at once;
+  `api.max_queued_requests` wait; beyond that both paths answer 429 with `Retry-After`.
+  `api.run_deadline_s` counts from the request arriving, waiting time included.
 - **Sessions are file names.** A name with `/`, `\` or `..` is refused (422); the stored name is
-  `http-<sub>-<name>`, at most 64 characters, so two token holders never share a transcript.
-- **Host check.** A `Host` header that does not match the bind pair answers 421 (DNS rebinding).
+  `http-<slug(sub)>-<sha256(sub)[:6]>-<name>`, at most 64 characters, so two token holders never
+  share a transcript, even when their subjects map to the same character set (R108).
+- **Host check.** A `Host` header that does not match `api.allowed_hosts` (default: the bind
+  pair) answers 421 (DNS rebinding). `127.0.0.1:*` follows the active port.
+- **`/health` off loopback.** When `a2a.host` is not local (or `api.hide_details` is set), it
+  answers only `{"status": "ok"}` — no model name, no tool count (R77).
 - **Writes stay pending.** A tool that writes ends the answer with `stop_reason: wartet_freigabe`
   and writes nothing, exactly like A2A and MCP.
 - **`--http` and `--mcp` are exclusive.** The MCP server replaces the A2A server; the HTTP API

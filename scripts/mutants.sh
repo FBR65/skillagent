@@ -148,3 +148,32 @@ run_mutant "M39 fremde Werkzeuge werden durchgereicht" src/skillagent/api.py \
     '        for verboten in ("tools", "tool_choice", "functions"):' '        for verboten in ():'
 run_mutant "M40 Host-Pruefung aus" src/skillagent/api.py \
     '        if host not in erlaubt:' '        if False:'
+run_mutant "M41 Strom ohne stream-Flag" src/skillagent/llm.py \
+    '        body["stream"] = True' '        body["stream"] = False'
+run_mutant "M42 Werkzeugargumente nicht zusammengesetzt" src/skillagent/llm.py \
+    '                    platz["arguments"] += str(funktion.get("arguments") or "")' '                    platz["arguments"] = str(funktion.get("arguments") or "")'
+run_mutant "M43 Abbruch mitten im Zug wird ignoriert" src/skillagent/loop.py \
+    '            if abort is not None and abort.is_set():' '            if False:'
+run_mutant "M44 Frist wird nicht geprueft" src/skillagent/loop.py \
+    '            if deadline is not None and time.monotonic() > deadline:' '            if False:'
+run_mutant "M45 Sitzungsname ohne Hash (Kollision)" src/skillagent/api.py \
+    '    kennung = hashlib.sha256(sub.encode("utf-8")).hexdigest()[:6]' '    kennung = "0" * 6'
+run_mutant "M46 Wiki ohne Schreibsperre" src/skillagent/wiki.py \
+    '        with SCHREIBSPERRE:
+            return fn(self, *args, **kwargs)' '        return fn(self, *args, **kwargs)'
+run_mutant "M47 keine Lebenszeichen im Strom" src/skillagent/api.py \
+    '                    yield ": ping\n\n"' '                    pass'
+run_mutant "M48 kein Retry-After bei 429" src/skillagent/api.py \
+    '        kopf = {"Retry-After": "5"} if exc.status == 429 else None' '        kopf = None'
+run_mutant "M49 Warteschlange unbegrenzt" src/skillagent/api.py \
+    '            if self.waiting >= self.config.api_max_queued_requests:' '            if False:'
+run_mutant "M50 /health verraet das Modell immer" src/skillagent/api.py \
+    '        if config.api_hide_details or not _ist_lokal(config.a2a_host):' '        if False:'
+run_mutant "M51 Host-Platzhalter gilt nicht" src/skillagent/api.py \
+    '        if not e_port or e_port == "*" or e_port == port:' '        if not e_port or e_port == port:'
+run_mutant "M52 Fassade ohne role-Chunk" src/skillagent/api.py \
+    '                            {"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}' '                            {"index": 0, "delta": {}, "finish_reason": None}'
+run_mutant "M53 Fehler nach erstem Byte wird verschluckt" src/skillagent/api.py \
+    '                if art_ereignis == "fehler":' '                if False:'
+run_mutant "M54 A2A-Lebenszeichen fehlen" src/skillagent/a2a_server.py \
+    '            if time.monotonic() >= naechstes_ping:' '            if False:'

@@ -33,7 +33,18 @@ A2A_KEYS: frozenset[str] = frozenset(
 )
 
 API_KEYS: frozenset[str] = frozenset(
-    {"jwt_secret", "jwt_subjects", "jwt_ttl_s", "max_concurrent_runs", "max_body_bytes"}
+    {
+        "jwt_secret",
+        "jwt_subjects",
+        "jwt_ttl_s",
+        "max_concurrent_runs",
+        "max_queued_requests",
+        "max_body_bytes",
+        "run_deadline_s",
+        "stream_ping_s",
+        "allowed_hosts",
+        "hide_details",
+    }
 )
 
 
@@ -64,7 +75,12 @@ class AgentConfig:
     api_jwt_subjects: tuple[str, ...] = ()
     api_jwt_ttl_s: int = 3600
     api_max_concurrent_runs: int = 4
+    api_max_queued_requests: int = 16
     api_max_body_bytes: int = 1048576
+    api_run_deadline_s: float = 300.0
+    api_stream_ping_s: float = 15.0
+    api_allowed_hosts: tuple[str, ...] = ()
+    api_hide_details: bool = False
     mcp_servers: tuple[dict[str, Any], ...] = ()
 
 
@@ -90,6 +106,11 @@ ENV_MAP: dict[str, str] = {
     "SKILLAGENT_A2A_DESCRIPTION": "a2a_description",
     "SKILLAGENT_API_JWT_SECRET": "api_jwt_secret",
     "SKILLAGENT_API_JWT_TTL_S": "api_jwt_ttl_s",
+    "SKILLAGENT_API_JWT_SUBJECTS": "api_jwt_subjects",
+    "SKILLAGENT_API_ALLOWED_HOSTS": "api_allowed_hosts",
+    "SKILLAGENT_API_HIDE_DETAILS": "api_hide_details",
+    "SKILLAGENT_API_RUN_DEADLINE_S": "api_run_deadline_s",
+    "SKILLAGENT_API_STREAM_PING_S": "api_stream_ping_s",
 }
 
 _INT_KEYS = frozenset(
@@ -101,11 +122,14 @@ _INT_KEYS = frozenset(
         "a2a_max_body_bytes",
         "api_jwt_ttl_s",
         "api_max_concurrent_runs",
+        "api_max_queued_requests",
         "api_max_body_bytes",
     }
 )
-_FLOAT_KEYS = frozenset({"temperature"})
+_FLOAT_KEYS = frozenset({"temperature", "api_run_deadline_s", "api_stream_ping_s"})
 _PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir"})
+_BOOL_KEYS = frozenset({"api_hide_details"})
+_TUPLE_KEYS = frozenset({"api_allowed_hosts"})
 
 DEFAULT_MEMORY_DIR = Path("~/.local/share/skillagent")
 
@@ -126,6 +150,14 @@ def _coerce(key: str, value: Any) -> Any:
             raise ConfigError(f"Schlüssel {key!r} braucht eine Zahl, bekam {value!r}") from exc
     if key in _PATH_KEYS:
         return Path(str(value)).expanduser()
+    if key in _BOOL_KEYS:
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() in {"1", "true", "ja", "yes", "an"}
+    if key in _TUPLE_KEYS:
+        if isinstance(value, str):
+            return tuple(teil.strip() for teil in value.split(",") if teil.strip())
+        return tuple(str(teil) for teil in value)
     if key in {"a2a_peers", "api_jwt_subjects"}:
         if isinstance(value, str):
             return tuple(part.strip() for part in value.split(",") if part.strip())
@@ -267,7 +299,12 @@ def load_config(
         "api_jwt_subjects": (),
         "api_jwt_ttl_s": 3600,
         "api_max_concurrent_runs": 4,
+        "api_max_queued_requests": 16,
         "api_max_body_bytes": 1048576,
+        "api_run_deadline_s": 300.0,
+        "api_stream_ping_s": 15.0,
+        "api_allowed_hosts": (),
+        "api_hide_details": False,
         "mcp_servers": (),
     }
     values.update({k: v for k, v in merged.items() if k in values})
@@ -325,7 +362,12 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         api_jwt_subjects=tuple(values["api_jwt_subjects"]),
         api_jwt_ttl_s=int(values["api_jwt_ttl_s"]),
         api_max_concurrent_runs=int(values["api_max_concurrent_runs"]),
+        api_max_queued_requests=int(values["api_max_queued_requests"]),
         api_max_body_bytes=int(values["api_max_body_bytes"]),
+        api_run_deadline_s=float(values["api_run_deadline_s"]),
+        api_stream_ping_s=float(values["api_stream_ping_s"]),
+        api_allowed_hosts=tuple(values["api_allowed_hosts"]),
+        api_hide_details=bool(values["api_hide_details"]),
         mcp_servers=tuple(values["mcp_servers"]),
     )
 

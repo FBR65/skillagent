@@ -1,0 +1,963 @@
+FFFFsFFFFFFFFFFFFF                                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_r106_end_event_carries_the_json_answer __________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r106_end_event_carries_the_json_answer(config: Any) -> None:
+>       client = _client_api(config, StreamAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:219: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+____________ test_r106_tokens_form_the_same_text_as_the_json_answer ____________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r106_tokens_form_the_same_text_as_the_json_answer(config: Any) -> None:
+        agent = StreamAgent(["Hallo", " Welt"])
+>       client = _client_api(config, agent)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:228: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+______________________ test_r110_queue_limit_answers_429 _______________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r110_queue_limit_answers_429(config: Any) -> None:
+        """Ein belegter Platz, danach volle Warteschlange → 429 auf beiden Wegen."""
+        gate = threading.Event()
+        laeuft = threading.Event()
+    
+        class Blocking(StreamAgent):
+            def ask_stream(self, question: str, *, deadline: float | None = None) -> Any:
+                laeuft.set()
+                gate.wait(timeout=10)
+                yield {"typ": "ende", "stop_reason": "stop", "schritte": 1, "sitzung": "", "werkzeuge": []}
+    
+            def ask(self, question: str) -> Answer:
+                laeuft.set()
+                gate.wait(timeout=10)
+                return Answer(text="ok", stop_reason="stop")
+    
+>       cfg = _cfg(config, api_max_concurrent_runs=1, api_max_queued_requests=1)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:325: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+________________________ test_r101_json_path_unchanged _________________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r101_json_path_unchanged(config: Any) -> None:
+>       client = _client_api(config, StreamAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:300: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+___________________ test_r97_headers_prevent_proxy_buffering ___________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r97_headers_prevent_proxy_buffering(config: Any) -> None:
+>       client = _client_api(config, StreamAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:269: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+__________ test_r107_stream_without_token_is_rejected_before_opening ___________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r107_stream_without_token_is_rejected_before_opening(config: Any) -> None:
+>       cfg = _cfg(config)
+              ^^^^^^^^^^^^
+
+tests/test_stream.py:292: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+_______________ test_r99_error_after_first_byte_ends_the_stream ________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r99_error_after_first_byte_ends_the_stream(config: Any) -> None:
+>       client = _client_api(config, BoomAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:279: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+_____________________ test_r104_chat_stream_catalog_order ______________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r104_chat_stream_catalog_order(config: Any) -> None:
+>       client = _client_api(config, StreamAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+_____________________ test_r95_stream_body_asks_for_stream _____________________
+
+    def test_r95_stream_body_asks_for_stream() -> None:
+        gesehen: dict[str, Any] = {}
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            gesehen.update(json.loads(request.content))
+            return httpx.Response(200, text=SSE_TEXT)
+    
+        client = ChatClient(
+            base_url="http://test/v1", api_key="", model="m", transport=httpx.MockTransport(handler)
+        )
+>       list(client.stream([{"role": "user", "content": "hi"}]))
+             ^^^^^^^^^^^^^
+E       AttributeError: 'ChatClient' object has no attribute 'stream'
+
+tests/test_stream.py:86: AttributeError
+______________________ test_r105_tool_events_are_visible _______________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r105_tool_events_are_visible(config: Any) -> None:
+>       client = _client_api(config, StreamAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:211: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+________________ test_r95_stream_parses_text_and_finish_reason _________________
+
+    def test_r95_stream_parses_text_and_finish_reason() -> None:
+>       stuecke = list(_client(SSE_TEXT).stream([{"role": "user", "content": "hi"}]))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ChatClient' object has no attribute 'stream'
+
+tests/test_stream.py:61: AttributeError
+_____________________ test_r95_stream_error_status_raises ______________________
+
+    def test_r95_stream_error_status_raises() -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(500, text="kaputt")
+    
+        client = ChatClient(
+            base_url="http://test/v1", api_key="", model="m", transport=httpx.MockTransport(handler)
+        )
+        with pytest.raises(LLMError):
+>           list(client.stream([{"role": "user", "content": "hi"}]))
+                 ^^^^^^^^^^^^^
+E           AttributeError: 'ChatClient' object has no attribute 'stream'
+
+tests/test_stream.py:99: AttributeError
+__________ test_r97_chat_stream_sends_pings_while_the_model_is_silent __________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r97_chat_stream_sends_pings_while_the_model_is_silent(config: Any) -> None:
+>       client = _client_api(config, SlowAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:259: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+__________________ test_r108_session_hash_prevents_collisions __________________
+
+    def test_r108_session_hash_prevents_collisions() -> None:
+        a = session_name("a:b", "gleich")
+        b = session_name("a_b", "gleich")
+>       assert a != b
+E       AssertionError: assert 'http-a_b-gleich' != 'http-a_b-gleich'
+
+tests/test_stream.py:355: AssertionError
+_______________ test_r109_two_sessions_write_one_complete_index ________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r109_two_sessions_write_one_complete_index(config: Any) -> None:
+        from skillagent.wiki import Wiki
+    
+>       cfg = _cfg(config)
+              ^^^^^^^^^^^^
+
+tests/test_stream.py:363: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+___________________ test_r95_stream_assembles_tool_arguments ___________________
+
+    def test_r95_stream_assembles_tool_arguments() -> None:
+>       stuecke = list(_client(SSE_TOOLS).stream([{"role": "user", "content": "hi"}]))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ChatClient' object has no attribute 'stream'
+
+tests/test_stream.py:68: AttributeError
+________________________ test_r96_facade_stream_chunks _________________________
+
+config = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+
+    def test_r96_facade_stream_chunks(config: Any) -> None:
+>       client = _client_api(config, StreamAgent())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_stream.py:239: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_stream.py:178: in _client_api
+    cfg = _cfg(config)
+          ^^^^^^^^^^^^
+tests/test_stream.py:154: in _cfg
+    basis = replace(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = AgentConfig(profile='local', base_url='http://127.0.0.1:9/v1', api_key='', model='test-modell', max_tokens=256, max_tu...ret='', api_jwt_subjects=(), api_jwt_ttl_s=3600, api_max_concurrent_runs=4, api_max_body_bytes=1048576, mcp_servers=())
+changes = {'api_jwt_secret': 'ein-schluessel-mit-mindestens-32-zeichen-laenge', 'api_jwt_subjects': (), 'api_stream_ping_s': 1, 'api_max_concurrent_runs': 2, ...}
+
+    def replace(obj, /, **changes):
+        """Return a new object replacing specified fields with new values.
+    
+        This is especially useful for frozen classes.  Example usage::
+    
+          @dataclass(frozen=True)
+          class C:
+              x: int
+              y: int
+    
+          c = C(1, 2)
+          c1 = replace(c, x=3)
+          assert c1.x == 3 and c1.y == 2
+        """
+    
+        # We're going to mutate 'changes', but that's okay because it's a
+        # new dict, even if called with 'replace(obj, **my_changes)'.
+    
+        if not _is_dataclass_instance(obj):
+            raise TypeError("replace() should be called on dataclass instances")
+    
+        # It's an error to have init=False fields in 'changes'.
+        # If a field is not in 'changes', read its value from the provided obj.
+    
+        for f in getattr(obj, _FIELDS).values():
+            # Only consider normal fields or InitVars.
+            if f._field_type is _FIELD_CLASSVAR:
+                continue
+    
+            if not f.init:
+                # Error if this field is specified in changes.
+                if f.name in changes:
+                    raise ValueError(f'field {f.name} is declared with '
+                                     'init=False, it cannot be specified with '
+                                     'replace()')
+                continue
+    
+            if f.name not in changes:
+                if f._field_type is _FIELD_INITVAR and f.default is MISSING:
+                    raise ValueError(f"InitVar {f.name!r} "
+                                     'must be specified with replace()')
+                changes[f.name] = getattr(obj, f.name)
+    
+        # Create the new object, which calls __init__() and
+        # __post_init__() (if defined), using all of the init fields we've
+        # added and/or left in 'changes'.  If there are values supplied in
+        # changes that aren't fields, this will correctly raise a
+        # TypeError.
+>       return obj.__class__(**changes)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: AgentConfig.__init__() got an unexpected keyword argument 'api_stream_ping_s'
+
+../../.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/dataclasses.py:1588: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_stream.py::test_r106_end_event_carries_the_json_answer - Ty...
+FAILED tests/test_stream.py::test_r106_tokens_form_the_same_text_as_the_json_answer
+FAILED tests/test_stream.py::test_r110_queue_limit_answers_429 - TypeError: A...
+FAILED tests/test_stream.py::test_r101_json_path_unchanged - TypeError: Agent...
+FAILED tests/test_stream.py::test_r97_headers_prevent_proxy_buffering - TypeE...
+FAILED tests/test_stream.py::test_r107_stream_without_token_is_rejected_before_opening
+FAILED tests/test_stream.py::test_r99_error_after_first_byte_ends_the_stream
+FAILED tests/test_stream.py::test_r104_chat_stream_catalog_order - TypeError:...
+FAILED tests/test_stream.py::test_r95_stream_body_asks_for_stream - Attribute...
+FAILED tests/test_stream.py::test_r105_tool_events_are_visible - TypeError: A...
+FAILED tests/test_stream.py::test_r95_stream_parses_text_and_finish_reason - ...
+FAILED tests/test_stream.py::test_r95_stream_error_status_raises - AttributeE...
+FAILED tests/test_stream.py::test_r97_chat_stream_sends_pings_while_the_model_is_silent
+FAILED tests/test_stream.py::test_r108_session_hash_prevents_collisions - Ass...
+FAILED tests/test_stream.py::test_r109_two_sessions_write_one_complete_index
+FAILED tests/test_stream.py::test_r95_stream_assembles_tool_arguments - Attri...
+FAILED tests/test_stream.py::test_r96_facade_stream_chunks - TypeError: Agent...
+17 failed, 1 skipped in 0.38s

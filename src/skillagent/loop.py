@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -146,6 +147,106 @@ class Agent:
             f"Die Frage braucht mehr Schritte als erlaubt.",
             stop_reason="max_turns",
         )
+
+    def ask_stream(
+        self,
+        question: str,
+        *,
+        deadline: float | None = None,
+        abort: Any = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Wie `ask`, aber als Strom von Ereignissen (R95, R104–R106).
+
+        Ereignisse: `token` (Text), `werkzeug` (Start/Ende), `ende` (Ergebnis).
+        Nach dem Ende eines Zuges, in dem nur Werkzeuge liefen, folgt der nächste Zug
+        (R98: Text vor einem Werkzeugaufruf wird nicht gestreamt).
+        """
+        if self.skills is not None:
+            treffer = self.skills.hint(question)
+            self.skill_hint = (
+                SKILL_HINT_TEMPLATE.format(namen=", ".join(treffer)) if treffer else ""
+            )
+        self._remember({"role": "user", "content": question})
+        werkzeuge: list[dict[str, Any]] = []
+        for schritt in range(1, self.config.max_turns + 1):
+            if abort is not None and abort.is_set():
+                yield {
+                    "typ": "ende",
+                    "stop_reason": "abbruch",
+                    "schritte": schritt - 1,
+                    "werkzeuge": werkzeuge,
+                }
+                return
+            if deadline is not None and time.monotonic() > deadline:
+                yield {
+                    "typ": "ende",
+                    "stop_reason": "frist",
+                    "schritte": schritt - 1,
+                    "werkzeuge": werkzeuge,
+                }
+                return
+            stuecke = self.client.stream(self.messages(), self.registry.specs())
+            text_teile: list[str] = []
+            calls: list[Any] = []
+            ende: str | None = None
+            for stueck in stuecke:
+                if stueck.text:
+                    text_teile.append(stueck.text)
+                    yield {"typ": "token", "text": stueck.text}
+                if stueck.tool_calls:
+                    calls = list(stueck.tool_calls)
+                if stueck.finish_reason:
+                    ende = stueck.finish_reason
+
+            zusammen = "".join(text_teile)
+            assistant: dict[str, Any] = {"role": "assistant", "content": zusammen}
+            if calls:
+                assistant["tool_calls"] = [
+                    {
+                        "id": call.id,
+                        "type": "function",
+                        "function": {"name": call.name, "arguments": call.arguments},
+                    }
+                    for call in calls
+                ]
+            self._remember(assistant)
+            if not calls:
+                yield {
+                    "typ": "ende",
+                    "stop_reason": "stop" if ende in (None, "stop") else str(ende),
+                    "schritte": schritt,
+                    "werkzeuge": werkzeuge,
+                }
+                return
+
+            for call in calls:
+                yield {"typ": "werkzeug", "name": call.name, "phase": "start"}
+                start = time.perf_counter()
+                ergebnis = self.registry.dispatch(call.name, call.arguments)
+                ms = int((time.perf_counter() - start) * 1000)
+                self.tool_logger.log(
+                    session=self.session,
+                    tool=call.name,
+                    args=_safe_args(call.arguments),
+                    ok=not ergebnis.is_error,
+                    ms=ms,
+                )
+                werkzeuge.append({"name": call.name, "ok": not ergebnis.is_error, "ms": ms})
+                yield {
+                    "typ": "werkzeug",
+                    "name": call.name,
+                    "phase": "ende",
+                    "ok": not ergebnis.is_error,
+                }
+                self._remember({"role": "tool", "tool_call_id": call.id, "content": ergebnis.text})
+        yield {
+            "typ": "ende",
+            "stop_reason": "max_turns",
+            "schritte": self.config.max_turns,
+            "werkzeuge": werkzeuge,
+            "text": f"Nach {self.config.max_turns} Schritten abgebrochen. "
+            f"Die Frage braucht mehr Schritte als erlaubt.",
+        }
 
 
 def _safe_args(raw: str) -> dict[str, Any]:
