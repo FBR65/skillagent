@@ -1,0 +1,9 @@
+# RED — ST2
+date: 2026-12-10
+command: uv run pytest tests/test_skills.py
+state: skillagent/skills.py ist Stummel, NotImplementedError
+purpose: Beleg fuer RED vor der Implementierung
+result:
+FAILED tests/test_skills.py::test_r29_missing_section_is_reported - NotImplem...
+FAILED tests/test_skills.py::test_r56_sync_clones_and_updates - NotImplemente...
+11 failed in 0.15s

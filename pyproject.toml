@@ -53,9 +53,10 @@ select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "D"]
 ignore = ["ANN401", "D203", "D213"]
 
 [tool.ruff.lint.per-file-ignores]
-# The inner functions of builtin.py are the tools the model sees: their docstrings are
-# written for the model, not in imperative mood (SPEC R10).
+# The inner functions of builtin.py and skills.py are the tools the model sees: their
+# docstrings are written for the model, not in imperative mood (SPEC R10).
 "src/skillagent/builtin.py" = ["D401"]
+"src/skillagent/skills.py" = ["D401"]
 "tests/*" = ["ANN", "D"]
 
 [tool.mypy]

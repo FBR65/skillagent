@@ -10,8 +10,11 @@ from typing import Any
 from skillagent.config import AgentConfig
 from skillagent.llm import ChatClient
 from skillagent.memory import SessionStore, ToolLogger
+from skillagent.skills import SkillLibrary
 from skillagent.tools import Registry
 from skillagent.wiki import Wiki
+
+SKILL_HINT_TEMPLATE = "Verfügbare Skills: {namen} (skill_load holt den vollen Text)."
 
 ROLE_TEXT = (
     "Du bist ein kleiner Agent. Beantworte Fragen mit den Werkzeugen, die dir zur "
@@ -61,12 +64,14 @@ class Agent:
         store: SessionStore | None = None,
         tool_logger: ToolLogger | None = None,
         skill_hint: str = "",
+        skills: SkillLibrary | None = None,
     ) -> None:
         """Wire one conversation: history from the session file, tools, wiki, logging."""
         self.config = config
         self.registry = registry
         self.client = client
         self.wiki = wiki
+        self.skills = skills
         self.session = session
         self.store = store or SessionStore(config.memory_dir)
         self.tool_logger = tool_logger or ToolLogger(config.memory_dir)
@@ -93,6 +98,11 @@ class Agent:
 
     def ask(self, question: str) -> Answer:
         """Run the loop until the model stops or `max_turns` is reached (R18, R19)."""
+        if self.skills is not None:
+            treffer = self.skills.hint(question)
+            self.skill_hint = (
+                SKILL_HINT_TEMPLATE.format(namen=", ".join(treffer)) if treffer else ""
+            )
         self._remember({"role": "user", "content": question})
         for _schritt in range(self.config.max_turns):
             antwort = self.client.complete(self.messages(), self.registry.specs())

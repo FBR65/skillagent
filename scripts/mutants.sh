@@ -43,3 +43,16 @@ run_mutant "M6 Argumentpruefung entfernt" src/skillagent/tools.py \
     'if fehlend:' 'if False:'
 run_mutant "M7 Index-Budget ignoriert" src/skillagent/wiki.py \
     'if len(text) <= self.index_budget:' 'if True:'
+run_mutant "M8 Skill-Hinweis ohne Grenze" src/skillagent/skills.py \
+    '            if len(treffer) >= limit:' '            if False:'
+run_mutant "M9 Warnzeile fuer gefaehrliche Skills entfernt" src/skillagent/skills.py \
+    'if skill.dangerous or skill.requires_review:' 'if False:'
+run_mutant "M10 Pflichtabschnitte nicht geprueft" src/skillagent/skills.py \
+    '    if fehlend:' '    if False:'
+run_mutant "M11 kaputte SKILL.md bricht Korpus ab" src/skillagent/skills.py \
+    '                self._warnings.append(f"übersprungen: {exc}")
+                continue' '                raise'
+run_mutant "M12 Sync ignoriert lokale Aenderungen" src/skillagent/skills.py \
+    '    if status.strip():' '    if False:'
+run_mutant "M13 zweiter skill_load liefert den Text erneut" src/skillagent/skills.py \
+    '        if name in bereits_geladen:' '        if False:'

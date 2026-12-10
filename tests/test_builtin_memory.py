@@ -78,7 +78,14 @@ def test_build_agent_wires_tools_and_prompt(config: AgentConfig) -> None:
     agent = build_agent(config, "s1")
     namen = agent.registry.names()
     assert namen[:4] == ["list_notes", "read_note", "search_notes", "write_note"]
-    assert namen[4:] == ["memory_search", "memory_read", "memory_lint", "memory_write"]
+    assert namen[4:] == [
+        "memory_search",
+        "memory_read",
+        "memory_lint",
+        "memory_write",
+        "skill_list",
+        "skill_load",
+    ]
     prompt = agent.system_prompt()
     assert prompt.startswith("Du bist ein kleiner Agent")
     assert "Werkzeuge: list_notes" in prompt
