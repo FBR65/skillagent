@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 9 — ST1–ST6 und Stufe G sind gebaut, gepusht und belegt (`evidence/`); offen ist
+Status: Revision 10 — ST1–ST6 und Stufe G sind gebaut, gepusht und belegt (`evidence/`); offen ist
 die Freigabe von ST7 (optionale HTTP-API, §4.4, §6.13). Für ST7 ist kein Code geschrieben.
 Datum: 2026-12-10
-Revision: 9 (Fresh-Eyes-Runde 2 eingearbeitet: 1 Blocker, 3 Major, 4 Nit; R91–R94 neu)
+Revision: 10 (D1 und D2 von Frank bestätigt, ST7 freigegeben; E11, E12 neu)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -61,7 +61,7 @@ Zwei Erfolgsmaßstäbe der Stufe, beide in der EVIDENCE:
 | NZ8 | Keine Streaming-Antwort über die Fassade (`stream: true`) | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (bekannte Grenze, README); ein SSE-Strom müsste eine Zwischenform erfinden. `stream: true` → 422 mit deutschem Hinweis im OpenAI-Fehlerformat (R94). `GET /v1/models` wird angeboten, `POST /v1/completions` und `POST /v1/embeddings` nicht (R93) |
 | NZ9 | Keine Benutzerverwaltung (Registrierung, Rollen, Rechte je Werkzeug) | Frank hat JWT gewählt (E10): geprüft werden Signatur, Ablauf und `sub`. Wer Rechte je Benutzer braucht, betreibt das vor dem Dienst |
 | NZ10 | Keine Änderung am Verhalten der bestehenden Wege durch `--http` | `serve` ohne den Schalter muss sich unverändert verhalten; die HTTP-API ist ein Zusatz, kein Umbau (R77, R82). „Unverändert" heißt **strukturgleich nach Entfernen flüchtiger Felder** (`id`, `contextId`, `statusTimestamp`, `artifactId`), nicht byte-gleich: diese Felder entstehen bei jedem Aufruf neu |
-| NZ11 | **Vorschlag, nicht bestätigt:** Die Fassade führt keine Werkzeuge des Aufrufers aus | Ein `tools`-Feld in der Anfrage wird abgelehnt (R85). Fremde Werkzeugschemata auszuführen hieße, beliebigen Code aus dem Rumpf gegen den Agenten zu richten (N3). Ob die Fassade stattdessen Werkzeugaufrufe durchreichen soll, ist offen (§10.2) |
+| NZ11 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1: „werden nicht durchgereicht", E11) | Ein `tools`-Feld in der Anfrage wird abgelehnt (R85). Fremde Werkzeugschemata auszuführen hieße, beliebigen Code aus dem Rumpf gegen den Agenten zu richten (N3). Ein Durchreichen ist damit ausgeschlossen, nicht nur aufgeschoben |
 
 ## 3. Quellen
 
@@ -209,7 +209,7 @@ mit deutschem Text, statt `/mcp` still in die Weiterleitung fallen zu lassen (R9
 | Form | JSON: `POST /chat`, `GET /health` (E8) und `POST /v1/chat/completions` (E9) | Frank: „beides" — Agent nutzen und Agent als Modell anbieten |
 | Prozess | derselbe Prozess, derselbe Port wie A2A | Ein Zustand, eine Adresse; ein zweiter Dienst müsste Sitzung und Wiki teilen (ALT11) |
 | Weiterleitung | FastAPI reicht unbekannte Pfade an die A2A-App weiter | `/rpc` und die Card bleiben erreichbar, ohne zweiten Port (RIS16) |
-| Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). **Verfahren HS256 mit gemeinsamem Geheimnis: Vorschlag, nicht bestätigt** (§10.2). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
+| Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). Verfahren HS256 mit gemeinsamem Geheimnis, von Frank bestätigt (D2, E12). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
 | Herkunft | `Host`-Kopfzeile muss zum Bindepaar passen (`127.0.0.1:<port>`, `localhost:<port>`), sonst 421 | Schutz gegen DNS-Rebinding: eine fremde Domain, die auf 127.0.0.1 zeigt, schickt ihren eigenen `Host` mit (R88) |
 | Schreiben | kein Freigabeweg; Antwort 200 mit `stop_reason: "wartet_freigabe"` und dem Werkzeug in der Spur | **Gleiche Semantik wie A2A** (R60): das Werkzeug liefert `is_error=True`, die Schleife läuft weiter, das Modell kann die fehlende Freigabe erklären. N4 bleibt: keine Wirkung |
 | Zustand je Anfrage | ein `Agent` je Sitzung, eine Sperre je Sitzung, **prozessweit eine Sperrtabelle für A2A und HTTP** | Wie R62. A2A nutzt `contextId`, HTTP den Namen aus dem Rumpf; beide enden in `sessions/<name>.jsonl`, also müssen beide dieselbe Sperre nehmen (R90) |
@@ -493,7 +493,7 @@ Teil der Prüfung in R71 und R76.
 | R82 | `--http` ohne installiertes `fastapi` → Exitcode 1 mit deutschem Hinweis „FastAPI ist nicht installiert: uv sync --extra http"; alle anderen Befehle (`--once`, `tools`, `serve` ohne `--http`) laufen ohne FastAPI, und `import skillagent` lädt es nicht | ST7 |
 | R83 | Zwei gleichzeitige `POST /chat` mit gleicher `sitzung` laufen nacheinander (eine Sitzung, keine Vermischung); verschiedene Sitzungen laufen parallel und vermischen kein Gedächtnis (wie R62) | ST7 |
 | R84 | `POST /v1/chat/completions` mit `messages` ([{"role":"user","content":"…"}]) antwortet 200 in der Form aus §4.4 (`id`, `object:"chat.completion"`, `created`, `model:"skillagent"`, `choices[0].message.content`, `finish_reason`, `usage` mit Nullen); die Sitzung ist `user` aus dem Rumpf, sonst `sub` aus dem JWT (Mitschnitt zeigt `sessions/<name>.jsonl`) | ST7 |
-| R85 | **Vorschlag, nicht bestätigt (D1):** Fassade mit `tools`, `tool_choice` oder `functions` im Rumpf → 422 mit deutschem Hinweis, kein Agentenlauf; `stream:true` → 422; `messages` ohne `role:"user"` → 422; `max_tokens`/`temperature` im Rumpf werden angenommen und ignoriert (die Anfrage an das Modell trägt die Werte aus §5) | ST7 |
+| R85 | Fassade (D1, E11):  mit `tools`, `tool_choice` oder `functions` im Rumpf → 422 mit deutschem Hinweis, kein Agentenlauf; `stream:true` → 422; `messages` ohne `role:"user"` → 422; `max_tokens`/`temperature` im Rumpf werden angenommen und ignoriert (die Anfrage an das Modell trägt die Werte aus §5) | ST7 |
 | R86 | `skillagent token --subject alice [--ttl <sekunden>]` gibt ein HS256-JWT aus, dessen `sub` und `exp` stimmen und das die API annimmt; ohne `--ttl` gilt `api.jwt_ttl_s` in Sekunden, mit `--ttl` der angegebene Wert; ohne `api.jwt_secret` → Exitcode 1 mit Hinweis; das JWT erscheint nicht im Werkzeugprotokoll; `api.jwt_subjects` nicht leer und `sub` nicht darin → 401 | ST7 |
 | R87 | `POST /chat` mit `{"sitzung":"../x"}`, `{"sitzung":"a/b"}`, `{"sitzung":".."}` oder einem absoluten Pfad → 422 mit deutschem Text, **keine** Datei entsteht außerhalb von `sessions/`; ein freier Name mit 100 Zeichen wird so gekürzt, dass der **fertige Dateiname** mit Präfix und `sub` höchstens 64 Zeichen hat; ein Name aus Sonderzeichen wird abgebildet, nicht verworfen (Blocker aus Runde 1) | ST7 |
 | R88 | `Host`-Kopfzeile, die nicht zum Bindepaar passt (`evil.example` bei `127.0.0.1:8787`) → 421, kein Agentenlauf; `Host: 127.0.0.1:<port>` und `Host: localhost:<port>` werden angenommen | ST7 |
@@ -586,16 +586,16 @@ Teil der Prüfung in R71 und R76.
 | E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 |
 | E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade in NZ8 und NZ11 | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 |
 | E10 | 2026-12-10 | Anmeldung an der HTTP-API mit **JWT** (Franks Antwort „bei Nutzung der FastAPI JWT"). Offen und als Vorschlag geführt: das Verfahren HS256 mit gemeinsamem Geheimnis sowie `api.jwt_subjects` und `skillagent token` (§10.2) | §4.4, §5, R81, R86, NZ9, N15, ALT12, ALT13, RIS18 |
+| E11 | 2026-12-10 | Die OpenAI-Fassade reicht `tools`, `tool_choice` und `functions` **nicht** durch; ein solches Feld wird mit 422 abgewiesen (D1: „tools werden nicht durchgereicht“) | §4.4, R85, NZ11, N14 |
+| E12 | 2026-12-10 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token`, Einschränkung über `api.jwt_subjects` (D2: „ich folge dem Vorschlag“) | §4.4, §5, R81, R86, N15 |
 
 ### 10.2 Offen
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| D1 | Führt die OpenAI-Fassade fremde Werkzeuge aus (Durchreichen von `tools`)? | Vorschlag im Dokument: **nein**, `tools` → 422 (NZ11, R85). Begründung: fremde Schemata aus dem Rumpf gegen den Agenten zu richten widerspricht N3 | „D1 ja" (durchreichen, wäre eine eigene Anforderung mit Sicherheitsprüfung) oder „D1 nein" (Vorschlag übernehmen) |
-| D2 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis, `api.jwt_subjects`, `skillagent token`? | Vorschlag: **HS256**, Schlüssel aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token` (E10, R81, R86) | „D2 ja" oder „D2 nein" mit der gewünschten Alternative (z. B. RS256 mit Schlüsselpaar, JWKS eines Ausstellers) |
-| D3 | Freigabe von ST7 (R77–R94) | offen | „Freigabe ST7" oder Änderungen je Abschnitt |
+| — | keine | D1, D2 und D3 sind am 2026-12-10 beantwortet (E11, E12, §11) | Bau von ST7 kann beginnen |
 
-Stille ist keine Freigabe. D1 und D2 sind Vorschläge von mir, nicht deine Entscheidung; sie stehen im Dokument als „Vorschlag, nicht bestätigt" und sind nicht gebaut.
+Stille ist keine Freigabe. Die drei Antworten vom 2026-12-10 lauten: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“.
 
 ## 11. Stufen
 
@@ -686,7 +686,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 9) oder die gewünschten Änderungen je Abschnitt.
+1. Freigabe dieses SPEC (Revision 10) oder die gewünschten Änderungen je Abschnitt.
 2. Ob ST7 (`serve --http`, R77–R94) gebaut werden darf. ST1–ST6 und Stufe G sind gebaut und
    gepusht; dieser SPEC deckt nur noch den Zusatz in §4.4 und §6.13 ab.
 
