@@ -119,3 +119,19 @@ run_mutant "M30 Cache-Hinweis entfernt" src/skillagent/mcp_server.py \
     '            "tools/list": CacheHint(ttl_ms=0, scope="private"),' '            "tools/listx": CacheHint(ttl_ms=0, scope="private"),'
 run_mutant "M31 unbekannter Skill ohne Hinweis" src/skillagent/mcp_server.py \
     '            return f"Unbekannter Skill: {name}. Vorhanden: {vorhanden}. Rufe skill_list auf."' '            return ""'
+run_mutant "M32 Streaming ohne Flag erlaubt" src/skillagent/a2a_server.py \
+    '        if not self.streaming:
+            return _error(
+                kennung, -32004, "SendStreamingMessage wird nicht angeboten (streaming: false)"
+            )' '        if False:
+            pass'
+run_mutant "M33 Subscribe im Endzustand erlaubt" src/skillagent/a2a_server.py \
+    '        if aufgabe.state in TERMINAL_STATES:
+            return _error(
+                kennung,
+                -32004,' '        if False:
+            return _error(
+                kennung,
+                -32004,'
+run_mutant "M34 erster Stream-Stand ist der Endstand" src/skillagent/a2a_server.py \
+    '        erster_stand = aufgabe.to_json()  # vor dem Agentenlauf festhalten (R70)' '        erster_stand = {}'
