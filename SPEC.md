@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 17 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 18 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 (Streaming, R95–R107) ist **nicht** gebaut; es fehlt allein die Freigabe.
 Datum: 2026-12-10
-Revision: 17 (GAUNTLET um den Querleser gegen Widersprüche erweitert)
+Revision: 18 (Runde-6-Befunde: Fassadenfelder, Ingress-Host, A2A-Lebenszeichen)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -217,9 +217,9 @@ mit deutschem Text, statt `/mcp` still in die Weiterleitung fallen zu lassen (R9
 | Prozess | derselbe Prozess, derselbe Port wie A2A | Ein Zustand, eine Adresse; ein zweiter Dienst müsste Sitzung und Wiki teilen (ALT11) |
 | Weiterleitung | FastAPI reicht unbekannte Pfade an die A2A-App weiter | `/rpc` und die Card bleiben erreichbar, ohne zweiten Port (RIS16) |
 | Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). Verfahren HS256 mit gemeinsamem Geheimnis, von Frank bestätigt (E12, bestätigt am 2026-12-10). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
-| Herkunft | `Host`-Kopfzeile muss zum Bindepaar passen (`127.0.0.1:<port>`, `localhost:<port>`), sonst 421 | Schutz gegen DNS-Rebinding: eine fremde Domain, die auf 127.0.0.1 zeigt, schickt ihren eigenen `Host` mit (R88) |
-| Schreiben | kein Freigabeweg; Antwort 200 mit `stop_reason: "wartet_freigabe"` und dem Werkzeug in der Spur | **Gleiche Semantik wie A2A** (R60): das Werkzeug liefert `is_error=True`, die Schleife läuft weiter, das Modell kann die fehlende Freigabe erklären. N4 bleibt: keine Wirkung |
-| Zustand je Anfrage | ein `Agent` je Sitzung, eine Sperre je Sitzung, **prozessweit eine Sperrtabelle für A2A und HTTP** | Wie R62. A2A nutzt `contextId`, HTTP den Namen aus dem Rumpf; beide enden in `sessions/<name>.jsonl`, also müssen beide dieselbe Sperre nehmen (R90) |
+| Herkunft | `Host`-Kopfzeile muss in `api.allowed_hosts` stehen (Vorgabe: Bindepaar), sonst 421 | Schutz gegen DNS-Rebinding: eine fremde Domain, die auf 127.0.0.1 zeigt, schickt ihren eigenen `Host` mit. Hinter einem Ingress wird der externe Name eingetragen (R88, RIS20) |
+| Schreiben | kein Freigabeweg; auf der Fassade `finish_reason: "wartet_freigabe"`, auf `/chat` `stop_reason: "wartet_freigabe"` — ohne Wirkung | **Gleiche Semantik wie A2A** (R60): das Werkzeug liefert `is_error=True`, die Schleife läuft weiter, das Modell kann die fehlende Freigabe erklären. N4 bleibt: keine Wirkung |
+| Sitzungsdatei | beide liegen unter `sessions/` — A2A als `<contextId>.jsonl`, HTTP als `http-<sub>-<name>.jsonl`; die Sperre hängt am Sitzungsschlüssel (`contextId` bzw. `http-<sub>-<name>`), nicht am Dateinamen | Wie R62/R90: eine Sperre je Sitzung, die beide Wege teilen |
 | Lauf | der blockierende Agentenlauf läuft in einem Arbeitsfaden (`asyncio.to_thread`), höchstens `api.max_concurrent_runs` gleichzeitig; weitere Anfragen warten | Sonst blockiert ein langer `/chat`-Aufruf `/health` und die A2A-Ströme, weil die Schleife `httpx` synchron nutzt (R89, RIS16) |
 
 Zwei Sichten auf denselben Agenten:
@@ -282,9 +282,10 @@ Festlegungen, die nicht in Q6 stehen und deshalb hier entschieden sind:
 | `max_tokens`, `temperature`, `n`, `stop` | werden angenommen und **ignoriert**; es gelten `max_tokens` und `temperature` aus §5. Die Antwort meldet in `usage` Nullen, weil dieser Agent keine Token zählt |
 | Werkzeugspur | nicht Teil der Antwort; sie steht im Werkzeugprotokoll der Sitzung (R20) |
 
-Ein Aufruf, der ein schreibendes Werkzeug verlangt, endet mit 200, `stop_reason: "wartet_freigabe"`
-und einem Eintrag `{"name": "<werkzeug>", "ok": false, ...}` in `werkzeuge` — dieselbe Semantik
-wie bei A2A (R60) und wie bei `POST /chat` (R80). Geschrieben wird nichts (N4).
+Ein Aufruf, der ein schreibendes Werkzeug verlangt, endet auf der Fassade mit 200 und
+`choices[0].finish_reason: "wartet_freigabe"` — die Fassade kennt **kein** `stop_reason` und
+**keine** `werkzeuge`-Liste (R84). Gemeint ist die Semantik, nicht die Feldnamen: das Werkzeug
+liefert `is_error=True`, der Lauf geht weiter, geschrieben wird nichts (N4, wie R60 und R80).
 
 ## 5. Konfiguration
 
@@ -314,6 +315,7 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `api.jwt_subjects` | — | `[]` | erlaubte `sub`-Werte; leer erlaubt jedes gültige JWT, ein Eintrag nur diese (R84) |
 | `api.jwt_ttl_s` | — | `3600` | Gültigkeitsdauer in Sekunden, die `skillagent token` ohne `--ttl` verwendet; `--ttl <sekunden>` schlägt diesen Wert (R86) |
 | `api.max_concurrent_runs` | — | `4` | gleichzeitige Agentenläufe an der HTTP-API (R89) |
+| `api.allowed_hosts` | `SKILLAGENT_API_ALLOWED_HOSTS` (Komma) | Bindepaar (`127.0.0.1:<port>`, `localhost:<port>`) | erlaubte Werte der `Host`-Kopfzeile (R88). Hinter einem Ingress den externen Namen eintragen; leer heißt: nur das Bindepaar |
 | `api.stream_ping_s` | `SKILLAGENT_API_STREAM_PING_S` | `15` | Abstand der Lebenszeichen im SSE-Strom in Sekunden (R97). 15 s liegt unter den üblichen Lesezeitlimits von Ingress und Rückspiegel (60 s und mehr); größere Werte öffnen die 504-Lücke wieder |
 | `api.run_deadline_s` | `SKILLAGENT_API_RUN_DEADLINE_S` | `300` | Gesamtfrist eines Laufs; danach endet er mit `stop_reason: "frist"` (R103). `max_turns` begrenzt Züge, nicht Zeit — ohne diese Frist hielte ein hängender Modellstrom eine Verbindung beliebig lange |
 | `api.max_queued_streams` | — | `8` | wartende Ströme über `api.max_concurrent_runs` hinaus; weitere werden mit 429 abgelehnt (R103) |
@@ -502,11 +504,11 @@ Teil der Prüfung in R71 und R76.
 | R81 | `api.jwt_secret` leer und `--http` → `ConfigError` beim Start mit Hinweis auf `SKILLAGENT_API_JWT_SECRET`; gesetzt: die **FastAPI-eigenen Pfade** (`/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`) verlangen einen gültigen `Bearer`-Token, fehlender, abgelaufener oder falsch signierter Token → 401 ohne Token oder Schlüssel im Text; `alg: none` und ein fremder Algorithmus werden abgelehnt (kein Rückschluss auf den Algorithmus aus dem Kopf); `GET /health` und die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) bleiben ohne JWT erreichbar und behalten `a2a.token` als einzige Anmeldung — geprüft mit und ohne `--http` (Blocker aus Runde 2) | ST7 |
 | R82 | `--http` ohne installiertes `fastapi` → Exitcode 1 mit deutschem Hinweis „FastAPI ist nicht installiert: uv sync --extra http"; alle anderen Befehle (`--once`, `tools`, `serve` ohne `--http`) laufen ohne FastAPI, und `import skillagent` lädt es nicht | ST7 |
 | R83 | Zwei gleichzeitige `POST /chat` mit gleicher `sitzung` laufen nacheinander (eine Sitzung, keine Vermischung); verschiedene Sitzungen laufen parallel und vermischen kein Gedächtnis (wie R62) | ST7 |
-| R84 | `POST /v1/chat/completions` mit `messages` ([{"role":"user","content":"…"}]) antwortet 200 in der Form aus §4.4 (`id`, `object:"chat.completion"`, `created`, `model:"skillagent"`, `choices[0].message.content`, `finish_reason`, `usage` mit Nullen); die Sitzung ist `user` aus dem Rumpf, sonst `sub` aus dem JWT (Mitschnitt zeigt `sessions/<name>.jsonl`) | ST7 |
+| R84 | `POST /v1/chat/completions` mit `messages` ([{"role":"user","content":"…"}]) antwortet 200 in der Form aus §4.4 (`id`, `object:"chat.completion"`, `created`, `model:"skillagent"`, `choices[0].message.content`, `finish_reason`, `usage` mit Nullen) — **kein `stop_reason`, keine `werkzeuge`**; Endzustände trägt allein `finish_reason` (`stop`, `max_turns`, `wartet_freigabe`, `frist`). Die Sitzung ist `user` aus dem Rumpf, sonst `sub` aus dem JWT (Mitschnitt zeigt `sessions/<name>.jsonl`) | ST7 |
 | R85 | Fassade (D1, E11): `tools`, `tool_choice` und `functions` im Rumpf → 422 mit deutschem Hinweis, kein Agentenlauf; `messages` ohne `role:"user"` → 422; `max_tokens`/`temperature` im Rumpf werden angenommen und ignoriert (die Anfrage an das Modell trägt die Werte aus §5). **`stream: true` ist ab ST8 kein Fehler mehr, sondern der Strom aus R96** | ST7 |
 | R86 | `skillagent token --subject alice [--ttl <sekunden>]` gibt ein HS256-JWT aus, dessen `sub` und `exp` stimmen und das die API annimmt; ohne `--ttl` gilt `api.jwt_ttl_s` in Sekunden, mit `--ttl` der angegebene Wert; ohne `api.jwt_secret` → Exitcode 1 mit Hinweis; das JWT erscheint nicht im Werkzeugprotokoll; `api.jwt_subjects` nicht leer und `sub` nicht darin → 401 | ST7 |
 | R87 | `POST /chat` mit `{"sitzung":"../x"}`, `{"sitzung":"a/b"}`, `{"sitzung":".."}` oder einem absoluten Pfad → 422 mit deutschem Text, **keine** Datei entsteht außerhalb von `sessions/`; ein freier Name mit 100 Zeichen wird so gekürzt, dass der **fertige Dateiname** mit Präfix und `sub` höchstens 64 Zeichen hat; ein Name aus Sonderzeichen wird abgebildet, nicht verworfen (Blocker aus Runde 1) | ST7 |
-| R88 | `Host`-Kopfzeile, die nicht zum Bindepaar passt (`evil.example` bei `127.0.0.1:8787`) → 421, kein Agentenlauf; `Host: 127.0.0.1:<port>` und `Host: localhost:<port>` werden angenommen | ST7 |
+| R88 | `Host`-Kopfzeile muss in `api.allowed_hosts` stehen (Vorgabe: Bindepaar `127.0.0.1:<port>`, `localhost:<port>`), sonst 421; hinter einem Ingress wird der externe Hostname dort eingetragen; `Host: evil.example` bleibt abgewiesen | ST7 |
 | R89 | Während ein `POST /chat` auf das Modell wartet, antwortet `GET /health` innerhalb von 200 ms, und ein laufender A2A-Strom wird weiter bedient; mehr als `api.max_concurrent_runs` gleichzeitige Läufe warten, statt den Dienst zu blockieren | ST7 |
 | R90 | HTTP-Sitzungen tragen das Präfix `http-`, A2A-Sitzungen den `contextId`; ein HTTP-Aufruf mit `sitzung` gleich einer A2A-`contextId` schreibt **nicht** in deren Verlauf; A2A und HTTP teilen eine Sperrtabelle, sodass zwei Läufe auf derselben Sitzung nacheinander laufen (Test mit beiden Wegen) | ST7 |
 | R91 | `serve --http --mcp` → `ConfigError` mit deutschem Text, kein Serverstart; `serve --mcp` allein und `serve --http` allein laufen unverändert; `tools/list` über `/mcp` liefert ohne `--http` dieselben Namen wie vor der Änderung (Blocker-Abwehr: `/mcp` darf nicht in die Weiterleitung fallen) | ST7 |
@@ -520,7 +522,7 @@ Teil der Prüfung in R71 und R76.
 |---|---|---|
 | R95 | `llm.py` liest den OpenAI-Strom (`stream: true`): Textstücke kommen als `choices[0].delta.content`, Werkzeugaufrufe als `delta.tool_calls` mit `index`, `id`, `function.name` und Bruchstücken von `arguments`, die zusammengesetzt werden; `finish_reason` beendet den Zug. Ein Test gegen einen aufgezeichneten Strom prüft Reihenfolge und Zusammensetzung | ST8 |
 | R96 | `POST /v1/chat/completions` mit `stream: true` antwortet `text/event-stream`; jedes Ereignis ist `data: {"id","object":"chat.completion.chunk","created","model","choices":[{"index":0,"delta":…,"finish_reason":…}]}` — **Ausnahme:** das Fehlerereignis aus R99 sowie die Lebenszeichen (`: ping`, kein `data:`). Den Strom beendet `data: [DONE]`. `delta` trägt zuerst `{"role":"assistant"}`, dann Textstücke, am Ende `finish_reason` (`stop`, `max_turns`, `wartet_freigabe`, `frist`); Zwischenzüge mit Werkzeugaufrufen tragen `finish_reason: "tool_calls"`. **Unter Last** (R103) sendet die Fassade nur Lebenszeichen, kein Statusereignis | ST8 |
-| R97 | Der Strom sendet mindestens alle `api.stream_ping_s` Sekunden ein Lebenszeichen (`: ping`), auch wenn das Modell gerade nichts liefert; der Kopf trägt `X-Accel-Buffering: no` und `Cache-Control: no-cache` | ST8 |
+| R97 | **Alle drei SSE-Wege** — Fassade (R96), `/chat` (R104), A2A `SendStreamingMessage`/`SubscribeToTask` (R70, R71) — senden mindestens alle `api.stream_ping_s` Sekunden ein Lebenszeichen (`: ping`), auch wenn das Modell oder das Werkzeug gerade nichts liefert; jeder Strom trägt `X-Accel-Buffering: no` und `Cache-Control: no-cache`. Der A2A-Weg hat dieselbe 504-Lücke, weil er denselben Port und denselben Proxy nutzt | ST8 |
 | R98 | Ein Zug, der Werkzeuge verlangt, wird vollständig ausgeführt: Werkzeugtexte erscheinen **nicht** als Assistententext im Strom, die Werkzeugspur steht danach im Protokoll (R20); der Strom endet mit der Antwort des letzten Zuges. **Präambeltext** eines solchen Zuges (Text vor den `tool_calls`) wird **nicht** als `token` gesendet; er steht in der Sitzung. `finish_reason` trägt im Strom nur der letzte Zug den Endwert | ST8 |
 | R99 | Echte Fehler nach dem ersten Byte (**Modellfehler, Ausnahme, unerwarteter Abbruch**) enden mit `data: {"error":{"message":…,"type":…,"code":…}}` und danach `data: [DONE]`; der Statuscode bleibt 200, weil die Kopfzeilen schon gesendet sind. **`max_turns`, `wartet_freigabe` und `frist` sind keine Fehler**, sondern Endzustände (`finish_reason` in R96, `stop_reason` in R106). Vor dem ersten Byte gilt weiter `LLMError` → 502 | ST8 |
 | R100 | Ein Client, der den Strom abbricht, beendet den Lauf nicht hart: die Sitzung bleibt lesbar, ein zweiter Aufruf derselben Sitzung sieht die bisherigen Nachrichten (R22), und der Lauf endet ohne Ausnahme im Server | ST8 |
@@ -567,7 +569,7 @@ Teil der Prüfung in R71 und R76.
 | ALT6 | Vektor-Gedächtnis (sqlite-vec, Embeddings) | Durch E3 verworfen: das Wiki trägt Verweise und Widersprüche selbst, ohne zweites Modell |
 | ALT7 | Faktenliste `facts.md` statt Wiki | Durch E3 verworfen: eine Liste hat keine Verweise, keinen Katalog und keine Lint-Prüfung; sie wächst zu einem unstrukturierten Block |
 | ALT8 | Nur ein Modellprofil (lokal oder Cloud) | Beide sind baubar und billig umschaltbar; ein Entweder-oder nähme eine Fähigkeit ohne Not weg. Profilwechsel ist eine Konfigurationszeile (R69) |
-| ALT9 | HTTP-API nur mit Starlette, ohne FastAPI | Frank hat FastAPI ausdrücklich verlangt. Starlette wäre ohne neue Abhängigkeit baubar (es trägt bereits A2A), bringt aber keine Schema-Validierung und keine OpenAPI-Doku; der Unterschied liegt in `/docs` und in Rumpfprüfungen, die sonst von Hand zu schreiben wären |
+| ALT9 | HTTP-API nur mit Starlette, ohne FastAPI | Nicht gebaut, weil dein Auftrag FastAPI nannte: „Baue zusätzlich eine optional nutzbare FastAPI" (E8). Starlette wäre ohne neue Abhängigkeit baubar (es trägt bereits A2A), bringt aber keine Schema-Validierung und keine OpenAPI-Doku |
 | ALT10 | HTTP-API als OpenAI-kompatible Fassade **statt** eigener Endpunkte | Durch E9 verworfen: Frank will beides. Die Fassade allein verlöre Werkzeugspur, Schrittzahl und `stop_reason`, die eine eigene Sicht billig mitliefert |
 | ALT11 | HTTP-API als eigener Prozess und eigener Port (`skillagent api`) | Zwei Dienste, zwei Zustände, zwei Aufgaben: der Agent müsste in beiden Prozessen dieselbe Sitzung und dasselbe Wiki teilen. Frank hat `serve --http` gewählt: ein Prozess, eine Adresse, A2A bleibt erreichbar (E8) |
 | ALT12 | Anmeldung mit einem gemeinsamen Token (`api.token`) | Durch E10 verworfen: ein gemeinsames Token trägt weder `sub` noch `exp`, lässt sich nicht befristen und sagt im Protokoll nicht, wer angefragt hat. JWT kostet eine Bibliothek (`pyjwt`) und ~40 Zeilen |
@@ -600,7 +602,7 @@ Teil der Prüfung in R71 und R76.
 | RIS17 | Ein fremdes Werkzeug ruft die Fassade im Kreis auf (dieser Agent als Modell, der selbst ein Modell ruft) | `max_turns` und `max_tokens` gelten je Aufruf (N9), die Fassade führt keine fremden Werkzeuge aus (N14). Ein Aufruf, der diesen Dienst selbst als `base_url` trägt, ist eine Fehlkonfiguration; er läuft in `max_turns` und endet mit `stop_reason: max_turns` — Grenze, nicht verhindert |
 | RIS18 | JWT-Fehler (abgelaufener Token, falscher Schlüssel, `alg: none`) werden zu 500 statt zu 401 | R81 prüft Signatur, `exp`, `sub` und lehnt fremde Algorithmen ab; ein fehlendes oder falsches Geheimnis ist ein `ConfigError` beim Start, nicht beim ersten Aufruf |
 | RIS19 | Die Fassade wird für beliebige Zwecke missbraucht (Prompt-Injection im Rumpf, lange Läufe) | Der Rumpf ist nach N3 Fremdtext; Werkzeuge des Aufrufers werden abgelehnt (N14); `max_turns`/`max_tokens` begrenzen den Lauf; keine Ratenbegrenzung — sie gehört vor den Dienst (RIS11) |
-| RIS20 | DNS-Rebinding: eine fremde Seite lässt den Browser `127.0.0.1:<port>/chat` aufrufen und liest die Antwort | `Host`-Prüfung gegen das Bindepaar (R88); JWT in jedem Betrieb (R81), das ein Browser ohne Kenntnis des Tokens nicht mitbringt. Grenze: ein lokales Programm, das den Token lesen kann, bleibt berechtigt |
+| RIS20 | DNS-Rebinding: eine fremde Seite lässt den Browser `127.0.0.1:<port>/chat` aufrufen und liest die Antwort | `Host`-Prüfung gegen `api.allowed_hosts` (R88); JWT in jedem Betrieb (R81), das ein Browser ohne Kenntnis des Tokens nicht mitbringt. Grenze: ein lokales Programm, das den Token lesen kann, bleibt berechtigt. **Hinter einem Ingress muss der externe Hostname eingetragen sein**, sonst antwortet der Dienst mit 421 |
 | RIS21 | Sitzungsname aus dem Rumpf wird zum Dateipfad | Abbildung auf `a-zA-Z0-9._-`, Kürzung auf 64, Präfix je Weg, Ablehnung von `/`, `\` und `..` mit 422 (R87, R90, N16); Test schreibt gegen `../x` und einen absoluten Pfad |
 | RIS22 | Ein Rückspiegel oder Ingress puffert den Strom und die 504 bleibt | `X-Accel-Buffering: no`, `Cache-Control: no-cache`, Lebenszeichen alle `api.stream_ping_s` Sekunden; Prüfung im Echtlauf mit `curl --no-buffer` und Zeitmessung bis zum ersten Byte |
 | RIS23 | Fehler nach dem ersten Byte können den Statuscode nicht mehr ändern | N17 und R99: Abschlussereignis mit `error` und `[DONE]`, Statuscode 200; die EVIDENCE nennt den Fall |
@@ -654,9 +656,10 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte | R95–R107 | etwa 9 h für 13 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
-Die Stunden sind Schätzungen ohne Messgrundlage. Nach ST1 wird neu geschätzt (gemessene Zeit
-für 31 Anforderungen, hochgerechnet auf ST2–ST6) und diese Tabelle ersetzt. Jede Stufe wird
-erst nach ihrer Neuschätzung freigegeben.
+Die Stunden sind Schätzungen ohne Messgrundlage. Die Zusage „nach ST1 wird neu geschätzt" ist
+für den gebauten Teil **aufgegeben**: ST1–ST7 und Stufe G sind gebaut, ihre Ist-Zeiten stehen in
+der jeweiligen EVIDENCE, nicht hier. Für ST8 gilt die Schätzung von 9 h; nach dem Bau wird sie in
+`evidence/ST8.md` durch die gemessene Zeit ersetzt.
 
 ## 12. Setup-Plan
 
@@ -729,7 +732,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 17) oder die gewünschten Änderungen je Abschnitt.
+1. Freigabe dieses SPEC (Revision 18) oder die gewünschten Änderungen je Abschnitt.
 2. Ob ST8 (Streaming, R95–R107) gebaut werden darf. ST1–ST7 und Stufe G sind gebaut, gepusht und
    belegt (`evidence/`); offen ist allein diese Freigabe.
 
@@ -756,6 +759,7 @@ Stille ist keine Freigabe.
 | 15 | 2026-12-10 | Runde 4 (1 Blocker, 6 Major, 2 Nit): Feldschema für `/chat` in §4.4 (Blocker), R79 darauf bezogen, `max_turns`/`wartet_freigabe` als Endzustände statt Fehler (R99), `stream: true` in R05 erlaubt, §4.4-Reste auf ST8 gezogen, Ereigniskatalog mit `status` und `[DONE]` (R104), Abschluss und Fehlerform vereinheitlicht (R96, R107), Frist `api.run_deadline_s` und `api.max_queued_streams` (R103, §5), Präambeltext und `finish_reason` geregelt (R98) |
 | 16 | 2026-12-10 | Runde 5 (1 Blocker, 2 Major, 3 Nit): „Frist" aus der Fehlerliste in R99 gestrichen und als Endzustand geführt, `frist` in die `finish_reason`-Liste (R96), Status-Ereignis ausdrücklich nur auf `/chat` (R96, R103), 429 je Weg (OpenAI-Objekt bzw. deutsches `fehler`), Frist gilt jetzt für Strom **und** JSON-Weg (R103), N17 um den Fehlerabschluss ergänzt, §14 auf Revision 16 |
 | 17 | 2026-12-10 | GAUNTLET: `scripts/check_terms.py` prüft, ob dasselbe Literal in einer Zeile als Fehler und in einer anderen als Erfolg steht (Kopie aus der Skill, mit Drift-Test). Grund: fünf Runden mit je einem Blocker derselben Klasse |
+| 18 | 2026-12-10 | Runde 6 (1 Blocker, 2 Major, 3 Nit): Fassade kennt nur `finish_reason`, kein `stop_reason` und keine `werkzeuge` (R84, §4.4) — der Blocker; `api.allowed_hosts` für den Betrieb hinter einem Ingress (R88, §5, RIS20); R97 gilt für alle drei SSE-Wege einschließlich A2A; Sitzungsdatei-Zeile korrigiert; §11 sagt, dass die Neuschätzung für den gebauten Teil aufgegeben ist; ALT9 nennt Auftrag und Zitat |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
