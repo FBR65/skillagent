@@ -593,7 +593,7 @@ Teil der Prüfung in R71 und R76.
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| — | keine | D1, D2 und D3 sind am 2026-12-10 beantwortet (E11, E12, §11) | Bau von ST7 kann beginnen |
+| — | keine | Die drei Fragen vom 2026-12-10 sind beantwortet (E11, E12, §11) | Bau von ST7 kann beginnen |
 
 Stille ist keine Freigabe. Die drei Antworten vom 2026-12-10 lauten: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“.
 
