@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 16 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 17 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 (Streaming, R95–R107) ist **nicht** gebaut; es fehlt allein die Freigabe.
 Datum: 2026-12-10
-Revision: 16 (Runde-5-Befunde: Frist als Endzustand, Status-Ereignis je Weg, 429 je Weg)
+Revision: 17 (GAUNTLET um den Querleser gegen Widersprüche erweitert)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -724,11 +724,12 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | Optionale Abhängigkeit | `uv run --no-extra http pytest -q` (ohne FastAPI) | gleiche Zahl grün, `--http` endet mit Exitcode 1 und Hinweis (R82) |
 | Sitzungsname | `grep -c '\*\*\*' SPEC.md` und ein Test mit `sitzung="../../x"` | 0 Maskierungsreste, 422 ohne Datei (R87) |
 | Herkunft der Entscheidungen | `python3 scripts/check_decisions.py SPEC.md` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Entscheidungen ohne Beleg; jede Zeile zitiert eine Äußerung, nennt eine Messung oder ist als Setzung mit offener Frage markiert |
+| Widersprüche zwischen Zeilen | `python3 scripts/check_terms.py SPEC.md stream frist max_turns 429 status` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Literale, die in einer Zeile Fehler und in einer anderen Erfolg sind |
 | Geheimnisse | Durchsicht des Diff auf Schlüsselmuster | kein Treffer, keine echten Notizinhalte in Fixtures |
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 16) oder die gewünschten Änderungen je Abschnitt.
+1. Freigabe dieses SPEC (Revision 17) oder die gewünschten Änderungen je Abschnitt.
 2. Ob ST8 (Streaming, R95–R107) gebaut werden darf. ST1–ST7 und Stufe G sind gebaut, gepusht und
    belegt (`evidence/`); offen ist allein diese Freigabe.
 
@@ -754,6 +755,7 @@ Stille ist keine Freigabe.
 | 14 | 2026-12-10 | Antwort „c“ auf die Streaming-Frage von `/chat`: `/chat` streamt ebenfalls, mit Werkzeugereignissen (§6.14 R104–R107), Invariante N18, E14, ALT17 |
 | 15 | 2026-12-10 | Runde 4 (1 Blocker, 6 Major, 2 Nit): Feldschema für `/chat` in §4.4 (Blocker), R79 darauf bezogen, `max_turns`/`wartet_freigabe` als Endzustände statt Fehler (R99), `stream: true` in R05 erlaubt, §4.4-Reste auf ST8 gezogen, Ereigniskatalog mit `status` und `[DONE]` (R104), Abschluss und Fehlerform vereinheitlicht (R96, R107), Frist `api.run_deadline_s` und `api.max_queued_streams` (R103, §5), Präambeltext und `finish_reason` geregelt (R98) |
 | 16 | 2026-12-10 | Runde 5 (1 Blocker, 2 Major, 3 Nit): „Frist" aus der Fehlerliste in R99 gestrichen und als Endzustand geführt, `frist` in die `finish_reason`-Liste (R96), Status-Ereignis ausdrücklich nur auf `/chat` (R96, R103), 429 je Weg (OpenAI-Objekt bzw. deutsches `fehler`), Frist gilt jetzt für Strom **und** JSON-Weg (R103), N17 um den Fehlerabschluss ergänzt, §14 auf Revision 16 |
+| 17 | 2026-12-10 | GAUNTLET: `scripts/check_terms.py` prüft, ob dasselbe Literal in einer Zeile als Fehler und in einer anderen als Erfolg steht (Kopie aus der Skill, mit Drift-Test). Grund: fünf Runden mit je einem Blocker derselben Klasse |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
