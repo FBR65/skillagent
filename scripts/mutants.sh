@@ -111,3 +111,11 @@ run_mutant "M27 Partnerliste ignoriert" src/skillagent/a2a_client.py \
         return True'
 run_mutant "M28 Client prueft ProtocolVersion nicht" src/skillagent/a2a_client.py \
     '        if A2A_VERSION not in versionen:' '        if False:'
+run_mutant "M29 memory_write schreibt ueber MCP" src/skillagent/mcp_server.py \
+    '        del page, text, links  # bewusst nicht verwendet: fail closed (N4, RIS9)
+        return PENDING_APPROVAL' '        speicher.write(page, text, links=list(links or []))
+        return "Seite geschrieben."'
+run_mutant "M30 Cache-Hinweis entfernt" src/skillagent/mcp_server.py \
+    '            "tools/list": CacheHint(ttl_ms=0, scope="private"),' '            "tools/listx": CacheHint(ttl_ms=0, scope="private"),'
+run_mutant "M31 unbekannter Skill ohne Hinweis" src/skillagent/mcp_server.py \
+    '            return f"Unbekannter Skill: {name}. Vorhanden: {vorhanden}. Rufe skill_list auf."' '            return ""'
