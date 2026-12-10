@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 14 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 15 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 (Streaming, R95–R107) ist **nicht** gebaut; es fehlt allein die Freigabe.
 Datum: 2026-12-10
-Revision: 14 (D5 = c: auch `/chat` streamt; §6.14 um R104–R107 erweitert; E14)
+Revision: 15 (Runde-4-Befunde: Feldschema, Endzustände, Fristen, Ereigniskatalog)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -213,7 +213,7 @@ mit deutschem Text, statt `/mcp` still in die Weiterleitung fallen zu lassen (R9
 
 | Punkt | Entscheidung | Begründung |
 |---|---|---|
-| Form | JSON: `POST /chat`, `GET /health` (E8) und `POST /v1/chat/completions` (E9) | Frank: „beides" — Agent nutzen und Agent als Modell anbieten |
+| Form | JSON **und SSE**: `POST /chat` (E8, Strom ab ST8 nach E14), `GET /health` (E8) und `POST /v1/chat/completions` (E9, Strom ab ST8 nach E13) | Frank: „beides" — Agent nutzen und Agent als Modell anbieten |
 | Prozess | derselbe Prozess, derselbe Port wie A2A | Ein Zustand, eine Adresse; ein zweiter Dienst müsste Sitzung und Wiki teilen (ALT11) |
 | Weiterleitung | FastAPI reicht unbekannte Pfade an die A2A-App weiter | `/rpc` und die Card bleiben erreichbar, ohne zweiten Port (RIS16) |
 | Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). Verfahren HS256 mit gemeinsamem Geheimnis, von Frank bestätigt (E12, bestätigt am 2026-12-10). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
@@ -224,10 +224,10 @@ mit deutschem Text, statt `/mcp` still in die Weiterleitung fallen zu lassen (R9
 
 Zwei Sichten auf denselben Agenten:
 
-| Weg | Nutzen | Sitzung |
-|---|---|---|
-| `POST /chat` | eigene Werkzeuge, Werkzeugspur, Schrittzahl | Feld `sitzung`, Vorgabe vergibt der Server |
-| `POST /v1/chat/completions` | fremde Werkzeuge, die nur `/chat/completions` kennen | Feld `user`, sonst `sub` aus dem JWT |
+| Weg | Nutzen | Sitzung | Felder des Rumpfs |
+|---|---|---|---|
+| `POST /chat` | eigene Werkzeuge, Werkzeugspur, Schrittzahl | Feld `sitzung`, Vorgabe vergibt der Server | `frage` (Pflicht, nicht leer), `sitzung` (optional), `stream` (optional, Vorgabe `false`) |
+| `POST /v1/chat/completions` | fremde Werkzeuge, die nur `/chat/completions` kennen | Feld `user`, sonst `sub` aus dem JWT | Feldtabelle unten |
 
 Anfrage und Antwort der eigenen Sicht:
 
@@ -278,7 +278,7 @@ Festlegungen, die nicht in Q6 stehen und deshalb hier entschieden sind:
 | `user` | Name der Sitzung; fehlt er, gilt `sub` aus dem JWT (R84) |
 | `model` | wird nicht ausgewertet; die Antwort nennt `skillagent`, weil das Modell aus der Konfiguration kommt |
 | `tools`, `tool_choice`, `functions` | 422 mit dem Hinweis, dass die Fassade keine fremden Werkzeuge ausführt (NZ11) |
-| `stream: true` | heute 422 mit dem Hinweis, dass dieser Agent nicht streamt; **offen, am 2026-12-10 entschieden (c)** |
+| `stream: true` | ab ST8 ein SSE-Strom (R96, R104); ohne ST8 heute 422 |
 | `max_tokens`, `temperature`, `n`, `stop` | werden angenommen und **ignoriert**; es gelten `max_tokens` und `temperature` aus §5. Die Antwort meldet in `usage` Nullen, weil dieser Agent keine Token zählt |
 | Werkzeugspur | nicht Teil der Antwort; sie steht im Werkzeugprotokoll der Sitzung (R20) |
 
@@ -315,6 +315,8 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `api.jwt_ttl_s` | — | `3600` | Gültigkeitsdauer in Sekunden, die `skillagent token` ohne `--ttl` verwendet; `--ttl <sekunden>` schlägt diesen Wert (R86) |
 | `api.max_concurrent_runs` | — | `4` | gleichzeitige Agentenläufe an der HTTP-API (R89) |
 | `api.stream_ping_s` | `SKILLAGENT_API_STREAM_PING_S` | `15` | Abstand der Lebenszeichen im SSE-Strom in Sekunden (R97). 15 s liegt unter den üblichen Lesezeitlimits von Ingress und Rückspiegel (60 s und mehr); größere Werte öffnen die 504-Lücke wieder |
+| `api.run_deadline_s` | `SKILLAGENT_API_RUN_DEADLINE_S` | `300` | Gesamtfrist eines Laufs; danach endet er mit `stop_reason: "frist"` (R103). `max_turns` begrenzt Züge, nicht Zeit — ohne diese Frist hielte ein hängender Modellstrom eine Verbindung beliebig lange |
+| `api.max_queued_streams` | — | `8` | wartende Ströme über `api.max_concurrent_runs` hinaus; weitere werden mit 429 abgelehnt (R103) |
 | `api.max_body_bytes` | — | `1048576` | Grenze des Anfragerumpfs an `POST /chat` und die Fassade |
 
 ### 5.1 Profile (E5, gemessen am 2026-12-10)
@@ -350,7 +352,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| R05 | Anfrage enthält genau `model`, `messages`, `temperature`, `max_tokens`, `tools[{type:"function",function:{name,description,parameters}}]`, `tool_choice:"auto"`; ohne Werkzeuge fehlt `tools`; `max_tokens` ist der Wert aus §5 | ST1 |
+| R05 | Anfrage enthält genau `model`, `messages`, `temperature`, `max_tokens`, `tools[{type:"function",function:{name,description,parameters}}]`, `tool_choice:"auto"`; ohne Werkzeuge fehlt `tools`; `max_tokens` ist der Wert aus §5. **Im Strombetrieb (ST8) zusätzlich `stream: true` und kein weiterer Schlüssel** — der Test hat je einen Fall ohne und mit Strom | ST1 |
 | R06 | Antwort wird zu `(content, tool_calls[], finish_reason)`; `arguments` wird als JSON gelesen | ST1 |
 | R07 | `arguments`, das kein JSON ist, wird zu einem Werkzeugfehler „Argumente sind kein JSON …", keine Ausnahme | ST1 |
 | R08 | HTTP 429 → ein Wiederholungsversuch nach Wartezeit, danach `LLMError` mit Statuscode und 200 Zeichen Rumpf; kein Schlüssel im Text | ST1 |
@@ -495,7 +497,7 @@ Teil der Prüfung in R71 und R76.
 |---|---|---|
 | R77 | `skillagent serve --http` startet FastAPI auf `a2a.host:a2a.port`; `GET /health` antwortet 200 ohne Token mit `{"status":"ok","modell":…,"werkzeuge":<Anzahl>}`; `/docs` und `/openapi.json` sind mit Token erreichbar (R81); die A2A-Pfade `/rpc` und `/.well-known/agent-card.json` antworten auf demselben Port unverändert — verglichen **strukturgleich nach Entfernen von `id`, `contextId`, `statusTimestamp`, `artifactId`** (NZ10) | ST7 |
 | R78 | `POST /chat` mit `{"frage":"…","sitzung":"…"}` antwortet 200 mit `{"antwort","schritte","stop_reason","sitzung","werkzeuge":[{"name","ok","ms"}]}`; fehlt `sitzung`, vergibt der Server einen Namen und nennt ihn im Ergebnis; `schritte` ist die Zahl der Modellaufrufe | ST7 |
-| R79 | Leere oder nur aus Leerzeichen bestehende `frage` → 422 mit deutschem Text; ein unbekanntes Feld im Rumpf → 422 (keine stillen Zusatzfelder); Rumpf über `api.max_body_bytes` → 413 | ST7 |
+| R79 | Leere oder nur aus Leerzeichen bestehende `frage` → 422 mit deutschem Text; ein Feld **außerhalb der Liste aus §4.4** (`frage`, `sitzung`, `stream`) → 422 (keine stillen Zusatzfelder); ein Nicht-Boolean in `stream` → 422; Rumpf über `api.max_body_bytes` → 413 | ST7 |
 | R80 | Verlangt der Lauf ein schreibendes Werkzeug, antwortet die API 200 mit `stop_reason:"wartet_freigabe"` und einem Eintrag `{"name":"write_note","ok":false}` in `werkzeuge`; die Datei entsteht nicht, das Wiki bleibt unverändert; das Modell läuft nach dem Fehlerergebnis weiter (R13), der Fall ist damit derselbe wie R59/R60 (N4, N13) | ST7 |
 | R81 | `api.jwt_secret` leer und `--http` → `ConfigError` beim Start mit Hinweis auf `SKILLAGENT_API_JWT_SECRET`; gesetzt: die **FastAPI-eigenen Pfade** (`/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`) verlangen einen gültigen `Bearer`-Token, fehlender, abgelaufener oder falsch signierter Token → 401 ohne Token oder Schlüssel im Text; `alg: none` und ein fremder Algorithmus werden abgelehnt (kein Rückschluss auf den Algorithmus aus dem Kopf); `GET /health` und die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) bleiben ohne JWT erreichbar und behalten `a2a.token` als einzige Anmeldung — geprüft mit und ohne `--http` (Blocker aus Runde 2) | ST7 |
 | R82 | `--http` ohne installiertes `fastapi` → Exitcode 1 mit deutschem Hinweis „FastAPI ist nicht installiert: uv sync --extra http"; alle anderen Befehle (`--once`, `tools`, `serve` ohne `--http`) laufen ohne FastAPI, und `import skillagent` lädt es nicht | ST7 |
@@ -517,18 +519,18 @@ Teil der Prüfung in R71 und R76.
 | ID | Prüfung | Stufe |
 |---|---|---|
 | R95 | `llm.py` liest den OpenAI-Strom (`stream: true`): Textstücke kommen als `choices[0].delta.content`, Werkzeugaufrufe als `delta.tool_calls` mit `index`, `id`, `function.name` und Bruchstücken von `arguments`, die zusammengesetzt werden; `finish_reason` beendet den Zug. Ein Test gegen einen aufgezeichneten Strom prüft Reihenfolge und Zusammensetzung | ST8 |
-| R96 | `POST /v1/chat/completions` mit `stream: true` antwortet `text/event-stream`; jedes Ereignis ist `data: {"id","object":"chat.completion.chunk","created","model","choices":[{"index":0,"delta":…,"finish_reason":…}]}`; das letzte Ereignis ist `data: [DONE]`. `delta` trägt zuerst `{"role":"assistant"}`, dann Textstücke, am Ende `finish_reason` | ST8 |
+| R96 | `POST /v1/chat/completions` mit `stream: true` antwortet `text/event-stream`; jedes Ereignis ist `data: {"id","object":"chat.completion.chunk","created","model","choices":[{"index":0,"delta":…,"finish_reason":…}]}` — **Ausnahme:** das Fehlerereignis aus R99 sowie die Lebenszeichen (`: ping`, kein `data:`). Den Strom beendet `data: [DONE]`. `delta` trägt zuerst `{"role":"assistant"}`, dann Textstücke, am Ende `finish_reason` (`stop`, `max_turns`, `wartet_freigabe`); Zwischenzüge mit Werkzeugaufrufen tragen `finish_reason: "tool_calls"` | ST8 |
 | R97 | Der Strom sendet mindestens alle `api.stream_ping_s` Sekunden ein Lebenszeichen (`: ping`), auch wenn das Modell gerade nichts liefert; der Kopf trägt `X-Accel-Buffering: no` und `Cache-Control: no-cache` | ST8 |
-| R98 | Ein Zug, der Werkzeuge verlangt, wird vollständig ausgeführt: Werkzeugtexte erscheinen **nicht** als Assistententext im Strom, die Werkzeugspur steht danach im Protokoll (R20); der Strom endet mit der Antwort des letzten Zuges | ST8 |
-| R99 | Scheitert der Lauf nach dem ersten Byte (Modellfehler, `max_turns`), endet der Strom mit einem Ereignis `data: {"error":{…}}` und danach `data: [DONE]`; der Statuscode bleibt 200, weil die Kopfzeilen schon gesendet sind. Vor dem ersten Byte gilt weiter `LLMError` → 502. Das `error`-Ereignis trägt die Objektform aus R94 | ST8 |
+| R98 | Ein Zug, der Werkzeuge verlangt, wird vollständig ausgeführt: Werkzeugtexte erscheinen **nicht** als Assistententext im Strom, die Werkzeugspur steht danach im Protokoll (R20); der Strom endet mit der Antwort des letzten Zuges. **Präambeltext** eines solchen Zuges (Text vor den `tool_calls`) wird **nicht** als `token` gesendet; er steht in der Sitzung. `finish_reason` trägt im Strom nur der letzte Zug den Endwert | ST8 |
+| R99 | Echte Fehler nach dem ersten Byte (Modellfehler, Ausnahme, Frist) enden mit `data: {"error":{"message":…,"type":…,"code":…}}` und danach `data: [DONE]`; der Statuscode bleibt 200, weil die Kopfzeilen schon gesendet sind. **`max_turns` und `wartet_freigabe` sind keine Fehler**, sondern Endzustände im `ende`-Ereignis (R106). Vor dem ersten Byte gilt weiter `LLMError` → 502 | ST8 |
 | R100 | Ein Client, der den Strom abbricht, beendet den Lauf nicht hart: die Sitzung bleibt lesbar, ein zweiter Aufruf derselben Sitzung sieht die bisherigen Nachrichten (R22), und der Lauf endet ohne Ausnahme im Server | ST8 |
 | R101 | Ohne `stream` bleibt alles wie in R77–R94: gleiche Antwortform, gleiche Fehler, gleiche Abdeckung. `stream: true` durchläuft **vor dem ersten Byte dieselben Prüfungen** wie der JSON-Weg (R79 Rumpfgrenze, R81 JWT, R87 Sitzungsname, R88 `Host`); ein Verstoß endet mit dem Statuscode dieser Anforderung, ohne dass ein Strom geöffnet wird | ST8 |
 | R102 | Zeit bis zum ersten Byte und Lebenszeichen werden gemessen: gegen einen aufgezeichneten Strom, der 30 s schweigt, erreicht der Client innerhalb von `api.stream_ping_s` Sekunden ein Lebenszeichen; hinter einem puffernden Proxy kommen Textstücke einzeln an, nicht als ein Block. Werte in der EVIDENCE | ST8 |
-| R103 | Last: Ist `api.max_concurrent_runs` erreicht, wird die Verbindung **sofort** geöffnet, und der Strom beginnt mit Lebenszeichen und einem `status`-Ereignis („wartet auf einen Platz"); ein Aufrufer bekommt nie eine offene Verbindung ohne Byte. Erst danach folgen Textstücke. Test mit `api.max_concurrent_runs = 1` und zwei Strömen | ST8 |
-| R104 | `POST /chat` mit `stream: true` antwortet `text/event-stream`; Ereignisse sind `data: {"typ":"start","sitzung":…}`, dann `data: {"typ":"token","text":…}` je Textstück, dann genau ein `data: {"typ":"ende","stop_reason":…,"schritte":…,"werkzeuge":[…]}`. Ein Strom ohne `start` oder ohne `ende` gilt als Fehler | ST8 |
+| R103 | Last und Frist: Ist `api.max_concurrent_runs` erreicht, wird die Verbindung **sofort** geöffnet, und der Strom beginnt mit Lebenszeichen und `status`-Ereignissen (Form und Position: R104/R96-Katalog); ein Aufrufer bekommt nie eine offene Verbindung ohne Byte. Mehr als `api.max_queued_streams` wartende Ströme werden sofort abgelehnt (429, Fehlerformat aus R94). Jeder Lauf endet spätestens nach `api.run_deadline_s` mit `stop_reason: "frist"` im `ende`-Ereignis. Tests mit `api.max_concurrent_runs = 1` und zwei Strömen sowie mit kleiner Frist | ST8 |
+| R104 | `POST /chat` mit `stream: true` antwortet `text/event-stream` (Kopf wie R97); Ereigniskatalog, in dieser Reihenfolge: `data: {"typ":"status","text":…}` (null bis viele, **vor** `start`, während der Warteschlange aus R103), `data: {"typ":"start","sitzung":…}` (genau einmal), `data: {"typ":"token","text":…}` (null bis viele), `data: {"typ":"werkzeug",…}` (R105), `data: {"typ":"ende",…}` (genau einmal, letzter Datensatz), danach `data: [DONE]`. Ein Strom ohne `start` oder ohne `ende` gilt als Fehler | ST8 |
 | R105 | Werkzeugereignisse sind sichtbar: vor jedem Werkzeugaufruf `data: {"typ":"werkzeug","name":…,"phase":"start"}`, danach dasselbe mit `phase:"ende"` und `ok`; der Werkzeugtext erscheint **nicht** als `token`. Damit sieht der Aufrufer auch während einer langen Werkzeugkette Fortschritt (R97) | ST8 |
 | R106 | Das `ende`-Ereignis trägt, was die JSON-Antwort aus R78 trägt: `stop_reason`, `schritte`, `sitzung`, `werkzeuge` mit `name`, `ok`, `ms`; ein Aufrufer kann den Strom also ohne zweiten Aufruf auswerten | ST8 |
-| R107 | `/chat` mit `stream: true` durchläuft vor dem ersten Byte dieselben Prüfungen wie der JSON-Weg (R79, R81, R87, R88), sendet Lebenszeichen nach R97 und beendet Fehler nach dem ersten Byte mit `data: {"typ":"fehler","message":…,"code":…}` und `data: [DONE]`; die Warteschlange aus R103 gilt für beide Ströme | ST8 |
+| R107 | `/chat` mit `stream: true`: die Prüfungen vor dem ersten Byte regelt R101 (dort genannt R79, R81, R87, R88), die Lebenszeichen R97, der Abschluss im Erfolgsfall R104 (`ende`, dann `[DONE]`); nach dem ersten Byte endet ein echter Fehler mit `data: {"typ":"fehler","message":…,"code":…}` und `data: [DONE]`. Die Warteschlange aus R103 gilt für beide Ströme | ST8 |
 
 ## 7. Invarianten
 
@@ -550,7 +552,7 @@ Teil der Prüfung in R71 und R76.
 | N14 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1, bestätigt) und streamt ab ST8 aus dem Modell (E13); beides wird klar geregelt statt still ignoriert (R85, R96) |
 | N15 | Ein JWT wird nur mit festgelegtem Algorithmus (HS256) und geprüfter Signatur angenommen; `sub` und `exp` werden geprüft (R81, R86) |
 | N16 | Ein Sitzungsname ist ein Dateiname: er wird abgebildet, gekürzt und mit einem Präfix je Weg versehen, bevor daraus ein Pfad wird (R87, R90, N3) |
-| N17 | Solange der Client liest, endet ein Strom nach dem ersten Byte mit einem Abschlussereignis und `[DONE]`; bei Client-Abbruch endet der Lauf ohne Ausnahme (R100) |
+| N17 | Solange der Client liest, endet ein Strom nach dem ersten Byte mit einem Abschluss (`ende` bzw. `finish_reason`) und `[DONE]`; bei Client-Abbruch endet der Lauf ohne Ausnahme (R100) |
 | N18 | Beide Ströme tragen denselben Inhalt: was das `ende`-Ereignis von `/chat` meldet, ist dasselbe, was die JSON-Antwort ohne `stream` liefert (R78, R106) |
 
 ## 8. Alternativen
@@ -603,7 +605,8 @@ Teil der Prüfung in R71 und R76.
 | RIS22 | Ein Rückspiegel oder Ingress puffert den Strom und die 504 bleibt | `X-Accel-Buffering: no`, `Cache-Control: no-cache`, Lebenszeichen alle `api.stream_ping_s` Sekunden; Prüfung im Echtlauf mit `curl --no-buffer` und Zeitmessung bis zum ersten Byte |
 | RIS23 | Fehler nach dem ersten Byte können den Statuscode nicht mehr ändern | N17 und R99: Abschlussereignis mit `error` und `[DONE]`, Statuscode 200; die EVIDENCE nennt den Fall |
 | RIS24 | Ein Zug mit Werkzeugaufrufen liefert lange kein Textstück | Die Lebenszeichen aus R97 laufen auch dann; die Zeit bis zum ersten Byte wird gemessen und in der EVIDENCE genannt |
-| RIS25 | Unter Last wartet eine Anfrage in der Warteschlange und sendet kein Byte — genau der 504-Fall, den ST8 beheben soll | R103: die Verbindung wird sofort geöffnet, der Strom beginnt mit Lebenszeichen und einem `status`-Ereignis; die Zahl gleichzeitiger Ströme gegen `api.max_concurrent_runs` gehört in die EVIDENCE |
+| RIS25 | Unter Last wartet eine Anfrage in der Warteschlange und sendet kein Byte — genau der 504-Fall, den ST8 beheben soll | R103: Verbindung sofort öffnen, Lebenszeichen und `status`-Ereignisse; über `api.max_queued_streams` hinaus 429. Die Zahl gleichzeitiger Ströme gegen `api.max_concurrent_runs` gehört in die EVIDENCE |
+| RIS26 | Ein hängender Modellstrom hält eine Verbindung und einen Platz unbegrenzt offen (`max_turns` zählt Züge, nicht Zeit) | `api.run_deadline_s` (Vorgabe 300 s); danach endet der Lauf mit `stop_reason: "frist"` im `ende`-Ereignis (R103) |
 
 ## 10. Entscheidungen
 
@@ -648,7 +651,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
-| ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte | R95–R107 | etwa 8 h für 13 Anforderungen |
+| ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte | R95–R107 | etwa 9 h für 13 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Nach ST1 wird neu geschätzt (gemessene Zeit
@@ -748,7 +751,8 @@ Stille ist keine Freigabe.
 | 11 | 2026-12-10 | Nach Franks Frage nach der Herkunft: NZ8 ist **keine Entscheidung**, sondern meine Setzung aus Revision 7 (beim Einarbeiten von „beides“). Als offene Frage nachgetragen, mit drei baubaren Formen; `stream: true` → 422 bleibt heutiges Verhalten, bis du entschieden hast |
 | 12 | 2026-12-10 | Streaming beauftragt (Antwort „c“): §6.14 mit R95–R101, Invariante N17, E13, ALT15/ALT16, RIS22–RIS24, ST8 |
 | 13 | 2026-12-10 | Runde 3 (1 Blocker, 5 Major, 4 Nit): Widerspruch R85/R94 gegen R96 aufgelöst (stream ist ab ST8 kein Fehler), `api.stream_ping_s` in §5, NZ8/N14/E9 auf den Stand von E13, N17 eingeschränkt und einsortiert, R101 um die Prüfungen vor dem Strom ergänzt, R99 trägt das Fehlerobjekt aus R94, R102 (Messung bis zum ersten Byte) und R103 (Last und sofort geöffnete Verbindung) neu, RIS25, §14 und Historie nachgezogen |
-| 14 | 2026-12-10 | D5 = „c“ eingearbeitet: `/chat` streamt ebenfalls, mit Werkzeugereignissen (§6.14 R104–R107), Invariante N18, E14, ALT17; ST8 auf 13 Anforderungen und 8 h; §10.2 ohne offene Frage |
+| 14 | 2026-12-10 | Antwort „c“ auf die Streaming-Frage von `/chat`: `/chat` streamt ebenfalls, mit Werkzeugereignissen (§6.14 R104–R107), Invariante N18, E14, ALT17 |
+| 15 | 2026-12-10 | Runde 4 (1 Blocker, 6 Major, 2 Nit): Feldschema für `/chat` in §4.4 (Blocker), R79 darauf bezogen, `max_turns`/`wartet_freigabe` als Endzustände statt Fehler (R99), `stream: true` in R05 erlaubt, §4.4-Reste auf ST8 gezogen, Ereigniskatalog mit `status` und `[DONE]` (R104), Abschluss und Fehlerform vereinheitlicht (R96, R107), Frist `api.run_deadline_s` und `api.max_queued_streams` (R103, §5), Präambeltext und `finish_reason` geregelt (R98) |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
