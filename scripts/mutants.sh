@@ -61,8 +61,9 @@ run_mutant "M9 Warnzeile fuer gefaehrliche Skills entfernt" src/skillagent/skill
 run_mutant "M10 Pflichtabschnitte nicht geprueft" src/skillagent/skills.py \
     '    if fehlend:' '    if False:'
 run_mutant "M11 kaputte SKILL.md bricht Korpus ab" src/skillagent/skills.py \
-    '                self._warnings.append(f"übersprungen: {exc}")
-                continue' '                raise'
+    '                continue
+            self._skills[skill.name] = skill' '                raise
+            self._skills[skill.name] = skill'
 run_mutant "M12 Sync ignoriert lokale Aenderungen" src/skillagent/skills.py \
     '    if status.strip():' '    if False:'
 run_mutant "M13 zweiter skill_load liefert den Text erneut" src/skillagent/skills.py \
