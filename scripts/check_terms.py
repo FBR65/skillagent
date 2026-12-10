@@ -18,6 +18,8 @@ import re
 import sys
 from pathlib import Path
 
+SCHLUESSEL = re.compile(r"`((?:api|a2a)\.[a-z_]+)`")
+SCHLUESSEL_ZEILE = re.compile(r"^\| `((?:api|a2a)\.[a-z_]+)` \|")
 ID_ZEILE = re.compile(r"^\| ([A-Z]{1,3}\d+) \|")
 LITERAL = re.compile(r"`([^`]+)`")
 CODE_FEHLER = re.compile(r"→ ?([45]\d\d)")
@@ -41,10 +43,27 @@ def zeilen(text: str) -> list[tuple[str, str]]:
     return ergebnis
 
 
+def schluessel_pruefen(text: str) -> list[str]:
+    """Jeder in einer Anforderung genannte `api.*`/`a2a.*`-Schlüssel muss in §5 stehen."""
+    definiert = {
+        treffer.group(1)
+        for zeile in text.splitlines()
+        if (treffer := SCHLUESSEL_ZEILE.match(zeile))
+    }
+    fehlend: list[str] = []
+    for kid, zeile in zeilen(text):
+        if kid.startswith("ALT"):
+            continue  # Alternativen nennen abgelehnte Schlüssel
+        for name in SCHLUESSEL.findall(zeile):
+            if name not in definiert:
+                fehlend.append(f"{kid}: `{name}` fehlt in der Konfiguration (§5)")
+    return sorted(set(fehlend))
+
+
 def main(argv: list[str]) -> int:
     """Begriffe quer lesen; echter Widerspruch → Exitcode 1."""
     if len(argv) < 3:
-        print("Aufruf: check_terms.py <SPEC.md> <begriff> [<begriff> …]")
+        print("Aufruf: check_terms.py <SPEC.md> <begriff> [<begriff> …] | --keys")
         return 2
     pfad = Path(argv[1])
     if not pfad.exists():
@@ -52,6 +71,16 @@ def main(argv: list[str]) -> int:
         return 1
     text = pfad.read_text(encoding="utf-8")
     alle = zeilen(text)
+
+    if argv[2] == "--keys":
+        fehlend = schluessel_pruefen(text)
+        for eintrag in fehlend:
+            print(f"  {eintrag}")
+        if fehlend:
+            print(f"\n{len(fehlend)} Schlüssel ohne Definition in §5")
+            return 1
+        print("OK: jeder genannte Schlüssel steht in der Konfiguration")
+        return 0
 
     konflikte: list[str] = []
     for begriff in argv[2:]:
