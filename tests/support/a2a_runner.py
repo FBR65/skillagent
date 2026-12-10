@@ -21,9 +21,11 @@ AppFactory = Callable[[int], Any]
 class RunningApp:
     """Serve an ASGI app (or a factory that builds one for a port) in a thread."""
 
-    def __init__(self, app_or_factory: Any) -> None:
-        self._factory: AppFactory | None = app_or_factory if callable(app_or_factory) else None
-        self.app = None if callable(app_or_factory) else app_or_factory
+    def __init__(self, app: Any = None, *, factory: AppFactory | None = None) -> None:
+        if app is None and factory is None:
+            raise ValueError("RunningApp braucht app oder factory")
+        self.app = app
+        self.factory = factory
         self.port = _free_port()
         self.base_url = f"http://127.0.0.1:{self.port}"
         self._server: uvicorn.Server | None = None
@@ -31,7 +33,7 @@ class RunningApp:
         self.errors: list[str] = []
 
     def __enter__(self) -> RunningApp:
-        app = self._factory(self.port) if self._factory is not None else self.app
+        app = self.factory(self.port) if self.factory is not None else self.app
         config = uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="error")
         server = uvicorn.Server(config)
         self._server = server

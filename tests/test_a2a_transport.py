@@ -23,7 +23,7 @@ def test_card_not_served_is_reported() -> None:
 
         return Starlette(routes=[Route("/{pfad:path}", fehlt)])
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         with pytest.raises(A2AError) as err:
             client.card()
@@ -63,7 +63,7 @@ def test_card_without_jsonrpc_binding_is_refused() -> None:
             ]
         )
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         with pytest.raises(A2AError) as err:
             client.send("hallo")

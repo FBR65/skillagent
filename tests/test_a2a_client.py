@@ -47,7 +47,7 @@ def _factory(config: AgentConfig, store_name: str, agent: EchoAgent) -> object:
 
 def test_r66_part_b_own_client_against_own_instance(config: AgentConfig) -> None:
     agent = EchoAgent()
-    with RunningApp(_factory(config, "peer", agent)) as laufend:
+    with RunningApp(factory=_factory(config, "peer", agent)) as laufend:
         client = A2AClient(laufend.base_url, peers=())
         card = client.card()
         assert card["supportedInterfaces"][0]["protocolVersion"] == "1.0"
@@ -75,7 +75,7 @@ def test_a2a_client_refuses_an_old_protocol_version(config: AgentConfig) -> None
             skills=[],
         ).app()
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url, peers=())
         with pytest.raises(A2AError) as err:
             client.card()
@@ -94,7 +94,7 @@ def test_a2a_client_reports_unreachable_peer() -> None:
 def test_a2a_tool_sends_to_a_local_peer(config: AgentConfig) -> None:
     reg = Registry()
     reg.register(a2a_tool(()))
-    with RunningApp(_factory(config, "tool", EchoAgent("Partnerantwort"))) as laufend:
+    with RunningApp(factory=_factory(config, "tool", EchoAgent("Partnerantwort"))) as laufend:
         ergebnis = reg.dispatch("a2a_send", json.dumps({"url": laufend.base_url, "text": "hallo"}))
     assert ergebnis.is_error is False
     assert "Partnerantwort" in ergebnis.text

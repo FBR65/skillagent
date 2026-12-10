@@ -27,9 +27,12 @@ def test_uvicorn_run_delegates(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_main_dispatches_serve(config: AgentConfig, monkeypatch: pytest.MonkeyPatch) -> None:
-    gesehen: list[AgentConfig] = []
+    gesehen: list[dict[str, Any]] = []
 
     monkeypatch.setattr(cli, "load_config", lambda **kwargs: config)
-    monkeypatch.setattr(cli, "_serve", lambda cfg: gesehen.append(cfg) or 0)
+    monkeypatch.setattr(
+        cli, "_serve", lambda cfg, **kwargs: gesehen.append({"cfg": cfg, **kwargs}) or 0
+    )
     assert cli.main(["serve"]) == 0
-    assert gesehen and gesehen[0] is config
+    assert gesehen and gesehen[0]["cfg"] is config
+    assert gesehen[0]["mcp"] is False

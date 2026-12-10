@@ -58,7 +58,7 @@ def test_card_without_a_jsonrpc_interface_falls_back_to_the_base_url() -> None:
 
         return Starlette(routes=[Route("/.well-known/agent-card.json", card)])
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         with pytest.raises(A2AError) as err:
             client.card()
@@ -98,7 +98,7 @@ def test_peer_with_http_500_is_reported() -> None:
             ]
         )
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         with pytest.raises(A2AError) as err:
             client.send("hallo")
@@ -164,7 +164,7 @@ def test_client_send_uses_a_given_context(config: AgentConfig) -> None:
             skills=[],
         ).app()
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         ergebnis = client.send("hallo", context_id="ctx-gesetzt")
         client.close()

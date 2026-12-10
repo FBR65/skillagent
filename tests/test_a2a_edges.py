@@ -257,7 +257,7 @@ def test_client_handles_a_message_only_answer(config: AgentConfig) -> None:
         )
         return app
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url, peers=())
         ergebnis = client.send("hallo")
         client.close()
@@ -310,7 +310,7 @@ def test_client_times_out_on_a_task_that_never_ends() -> None:
             ]
         )
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url, timeout=1.0)
         with pytest.raises(A2AError) as err:
             client.send("hallo")
@@ -357,7 +357,7 @@ def test_client_reports_a_jsonrpc_error() -> None:
             ]
         )
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         with pytest.raises(A2AError) as err:
             client.send("hallo")

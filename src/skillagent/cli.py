@@ -57,6 +57,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", help="Modellkennung.")
     parser.add_argument("--session", default="default", help="Name der Sitzung.")
     parser.add_argument("--config", help="Pfad zur TOML-Datei.")
+    parser.add_argument("--mcp", action="store_true", help="MCP-Server statt A2A-Server starten.")
+    parser.add_argument("--mcp-port", type=int, default=8788, help="Port des MCP-Servers.")
     return parser
 
 
@@ -70,6 +72,8 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "befehl": args.befehl,
         "unterbefehl": args.unterbefehl,
         "ziel": args.ziel,
+        "mcp": bool(args.mcp),
+        "mcp_port": int(args.mcp_port),
     }
     if args.profile:
         out["profile"] = args.profile
@@ -176,8 +180,17 @@ def _skills_command(args: dict[str, Any], config: AgentConfig) -> int:
     return 2
 
 
-def _serve(config: AgentConfig, *, runner: Any | None = None) -> int:
-    """Run the A2A server with the real agent (needed for R45–R66 in production)."""
+def _serve(
+    config: AgentConfig, *, runner: Any | None = None, mcp: bool = False, mcp_port: int = 8788
+) -> int:
+    """Run the A2A server, or the MCP server with `mcp=True`."""
+    if mcp:
+        from skillagent import mcp_server
+
+        print(f"MCP-Server: http://127.0.0.1:{mcp_port}/mcp")
+        laufen_mcp = runner or _uvicorn_run
+        laufen_mcp(mcp_server.build_app(config), "127.0.0.1", mcp_port)
+        return 0
     store = TaskStore(config.memory_dir)
     library = SkillLibrary(config.skills_dir)
     library.load()
@@ -223,7 +236,7 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
         if args["befehl"] == "tools":
             return _tools_list(config)
         if args["befehl"] == "serve":
-            return _serve(config)
+            return _serve(config, mcp=args["mcp"], mcp_port=args["mcp_port"])
         return _skills_command(args, config)
 
     if agent is None:

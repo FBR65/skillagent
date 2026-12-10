@@ -89,7 +89,7 @@ def test_real_agent_answers_over_a2a(tmp_path: Any) -> None:
             skills=[],
         ).app()
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         client = A2AClient(laufend.base_url)
         ergebnis = client.send("Wann startet der Kurs?")
         client.close()
@@ -109,7 +109,7 @@ def test_agent_uses_the_a2a_tool_through_the_loop(config: AgentConfig) -> None:
             skills=[],
         ).app()
 
-    with RunningApp(build) as laufend:
+    with RunningApp(factory=build) as laufend:
         cfg = replace(config, a2a_peers=(laufend.base_url,))
         agent = cli.build_agent(cfg, "loop-a2a")
         agent.client = ScriptedClient(
