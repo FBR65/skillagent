@@ -1,0 +1,10 @@
+# RED — ST1
+date: 2026-12-10
+command: uv run pytest
+state: alle Module sind Stummel, die NotImplementedError ausloesen
+purpose: Beleg, dass die Tests Verhalten pruefen und nicht Importe
+result:
+ERROR tests/test_tools.py::test_r12_unknown_tool_lists_available - NotImpleme...
+ERROR tests/test_tools.py::test_r14_missing_argument_is_reported_without_calling
+ERROR tests/test_tools.py::test_r15_path_traversal_reads_only_notes_dir - Not...
+38 failed, 1 passed, 6 errors in 0.23s

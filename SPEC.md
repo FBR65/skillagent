@@ -1,0 +1,507 @@
+# SPEC — skillagent
+
+Status: Vorschlag — nicht freigegeben. Kein Code geschrieben.
+Datum: 2026-12-10
+Revision: 5 (Runde-2-Befunde eingearbeitet; R74–R76 und NZ7 neu)
+
+## 1. Problem, Nutzen und Ziele
+
+### 1.1 Problem
+
+Der Quellartikel (`~/Downloads/The 60 Lines of Python ... .pdf`) zeigt einen Agenten in
+60 Zeilen: Werkzeuge beschreiben, Modell fragen, Werkzeuge ausführen, Ergebnis zurücksenden.
+Das ist lehrbar, aber es kann nichts, was ein Agent im Alltag braucht: kein Wissen außerhalb
+des Promptfensters, keine Erweiterbarkeit durch fremde Werkzeuge, keine Anbindung an andere
+Agenten, kein Gedächtnis über eine Sitzung hinaus. Fertige Frameworks liefern das, verbergen
+aber genau die Mechanik, um die es hier geht.
+
+### 1.2 Ziele
+
+1. Die Mechanik des Artikels unverändert sichtbar halten (Werkzeuge, Schleife, Fehlertexte).
+2. Jeder OpenAI-kompatible Endpunkt genügt als Modellquelle.
+3. Skills aus skiLL.Md nutzbar machen, ohne den Kontext zu fluten.
+4. Fremde Werkzeuge über MCP 2.0 einbinden und eigene über MCP 2.0 anbieten.
+5. Mit fremden Agenten über A2A 1.0 sprechen, in beide Richtungen, geprüft gegen den
+   offiziellen Client.
+6. Gedächtnis als verlinktes Markdown-Wiki, ohne Vektordatenbank.
+
+Erfolgsmaßstab ist R58: eine echte Frage an ein Notizverzeichnis wird über
+`list_notes` → `read_note` beantwortet, nachvollziehbar im Werkzeugprotokoll.
+
+## 2. Nicht-Ziele
+
+| ID | Nicht-Ziel | Grund |
+|---|---|---|
+| NZ1 | Kein Agenten-Framework (LangChain, CrewAI, LlamaIndex, OpenAI Assistants) | Der Auftrag lautet „ähnlich dem PDF"; ein Framework verdeckt die Mechanik |
+| NZ2 | Keine Weboberfläche | Nicht beauftragt. Schnittstellen sind CLI, MCP und A2A |
+| NZ3 | Keine Vektordatenbank und keine Embeddings | Durch E3 entschieden: das Gedächtnis ist ein Markdown-Wiki |
+| NZ4 | Kein A2A-Push (Webhooks) | Nicht beauftragt; die Card meldet `pushNotifications:false` |
+| NZ5 | Keine Änderung an der skiLL.Md-Bibliothek | Fremdes Repository, nur lesend genutzt |
+| NZ6 | Kein TLS im Prozess | Dienst lauscht auf `127.0.0.1`; TLS gehört vor den Dienst (RIS11) |
+| NZ7 | `GetExtendedAgentCard` wird nicht implementiert | Die Card ist statisch und vollständig öffentlich; die Methode aus Q4 wird nicht gebraucht. Ein Aufruf antwortet `-32004` (R76) |
+
+## 3. Quellen
+
+| ID | Quelle | Entnommen |
+|---|---|---|
+| Q1 | Artikel-PDF (Textebene vollständig lesbar) | Werkzeug = Name + JSON-Schema + Prosa; Schleife mit `MAX_TURNS`; `Path(name).name` als Pfadschutz; Fehlertext nennt den nächsten Schritt |
+| Q2 | Skill `mcp-server-authoring` + `references/mcp-2.0-protocol.md` | Revision `2026-07-28`, zustandslos; Kopfzeilen `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`; `resultType`; `server/discover`; `ttlMs`/`cacheScope`; Fehler `-32020` |
+| Q3 | Skill `native-mcp` | Werkzeugnamen `mcp_<server>_<tool>`; stdio und streamable-http; Zeitlimit je Aufruf |
+| Q4 | `a2a-protocol.org/latest/specification` (= v1.0.0, geprüft 2026-12-10) | `/.well-known/agent-card.json`; `supportedInterfaces`; Methoden `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask`, `GetExtendedAgentCard`; Kopfzeile `A2A-Version: 1.0`; Fehlercodes `-32001`…`-32009`; `Message.parts` mit je einem von `text`, `data`, `file`, `role: ROLE_USER/ROLE_AGENT`, `messageId`; `status.state: TASK_STATE_*`; `contextId`; `ListTasks` nach Statuszeit absteigend, `nextPageToken` immer vorhanden |
+| Q5 | skiLL.Md `schema/SKILL_SCHEMA.md` und `registry.json` (v2.0.0, 14 Einträge) | Frontmatter-Felder; 13 Pflichtabschnitte; Registry-Schlüssel `name`, `path`, `tags`, `triggers`, `dangerous`, `requires_review` |
+| Q6 | OpenAI-Wire-Format `/chat/completions` | `tools[{type:"function",function:{name,description,parameters}}]`; `choices[0].message.tool_calls[{id,function:{name,arguments}}]`; `finish_reason` |
+| Q7 | Skill `llm-wiki` (Karpathy-Muster) | drei Schichten (Quellen, Wiki-Seiten, Schema); `index.md` als Katalog mit Einzeiler je Seite; `log.md` als Protokoll; `[[wikilinks]]`; Frontmatter `title/created/updated/type/tags`; Lint auf verwaiste Seiten und gebrochene Verweise |
+| Q8 | `github.com/a2aproject/a2a-cli` (Apache-2.0, Go) | `a2a card get <url>`, `a2a send -a <url> "…"`, `--stream`; spricht A2A v1.0 |
+
+## 4. Architektur
+
+```
+skillagent/
+├── SPEC.md
+├── README.md                 # englisch
+├── pyproject.toml            # uv, requires-python >=3.12
+├── src/skillagent/
+│   ├── config.py             # AgentConfig: Umgebung, TOML, Profile
+│   ├── llm.py                # OpenAI-kompatibler Client (httpx)
+│   ├── tools.py              # @tool → JSON-Schema, Verteilung, Fehler
+│   ├── loop.py               # Agent.ask(): die Agentenschleife
+│   ├── memory.py             # Sitzungs-JSONL, Werkzeugprotokoll
+│   ├── wiki.py               # Gedächtnis-Wiki: Seiten, index, log, Lint
+│   ├── skills.py             # SKILL.md lesen, Registry, Trigger, Laden
+│   ├── mcp_client.py         # MCP 2.0 Client (stdio + streamable-http)
+│   ├── mcp_server.py         # MCP 2.0 Server (Skills + Wiki-Werkzeuge)
+│   ├── a2a_server.py         # A2A 1.0 JSON-RPC + Agent-Card + SSE
+│   ├── a2a_tasks.py          # Aufgabenspeicher (Status, Statuszeit, Cursor)
+│   ├── a2a_client.py         # A2A 1.0 Client (Card → SendMessage → GetTask)
+│   ├── builtin.py            # Notizwerkzeuge
+│   └── cli.py                # CLI, deutsche Ausgabe
+├── examples/notes/           # drei .txt-Notizen (Artikelszenario)
+├── examples/skills/          # eine lokale SKILL.md + registry.json
+└── tests/
+```
+
+Ein Prozess bedient CLI, MCP-Server und A2A-Server aus **einer** Werkzeug-Registry.
+
+Datenfluss einer A2A-Anfrage: `SendMessage` → `loop.ask()` mit Sitzung `contextId` →
+Werkzeugaufrufe (lokal, MCP, A2A) → Antworttext → `TaskStore.complete()` → `Task` als
+JSON-RPC-Ergebnis. `GetTask` liest aus dem Aufgabenspeicher, nicht aus dem Modell.
+
+Entschieden (keine offene Frage):
+
+| Punkt | Entscheidung | Begründung |
+|---|---|---|
+| MCP-Client | offizielles SDK `mcp>=2.3` | Kopfzeilenabgleich und MRTR-`requestState` sind fehleranfällig; das SDK ist die Referenz (Q2) |
+| A2A | selbst implementiert, kein `a2a-sdk` | Wire-Format steht vollständig in Q4 (ALT3) |
+| Skill-Laden | auf Anforderung: Trigger-Hinweis im Prompt, `skill_load` holt den Text | skiLL.Md-Philosophie (Q5) |
+| Gedächtnisform | Markdown-Wiki nach Q7 | E3 |
+
+### 4.1 Aufgaben-Zustand (A2A)
+
+Modul `a2a_tasks.py`, Klasse `TaskStore`.
+
+| Feld | Typ | Herkunft |
+|---|---|---|
+| `id` | UUID | Server |
+| `contextId` | UUID | Client oder Server (Q4) |
+| `state` | `TASK_STATE_*` | Server |
+| `statusTimestamp` | ISO 8601 UTC | Zeitpunkt des letzten Zustandswechsels, Grundlage der Sortierung |
+| `artifacts` | Liste | Antworttext als ein Artefakt |
+| `history` | Liste | Nachrichten der Aufgabe, für `historyLength` |
+
+Ablage: `tasks.jsonl` in `memory_dir`, je Zustandswechsel eine Zeile (append-only). Beim Start
+baut der Speicher den Zustand aus der Datei auf; eine Aufgabe, die nicht in einem Endzustand
+steht, wird auf `TASK_STATE_FAILED` gesetzt, Grund `neustart` (R63). Cursor der Paginierung ist
+ein Offset über die nach Statuszeit sortierte Liste. Keine Löschung (Grenze RIS10).
+
+### 4.2 Gedächtnis-Wiki
+
+Ablage: `<memory_dir>/wiki/` nach Q7, ohne die Schicht `raw/` (der Agent hat keine Quellen
+abzulegen; die Notizen des Artikel-Szenarios sind Werkzeug-Eingabe, nicht Wiki-Inhalt).
+
+```
+wiki/
+├── index.md            # Katalog: eine Zeile je Seite mit Einzeiler
+├── log.md              # Protokoll, append-only: "## [YYYY-MM-DD] write | <seite>"
+└── pages/
+    └── <slug>.md       # Frontmatter title/created/updated/tags + Text mit [[verweisen]]
+```
+
+Regeln:
+
+1. Jede Seite hat Frontmatter `title`, `created`, `updated`, `tags`.
+2. Jede neue Seite muss mindestens einen `[[verweis]]` auf eine **bestehende** Seite tragen
+   (R24). Das ist die Wiki-Eigenschaft, die den Unterschied zu einer Faktenliste ausmacht.
+3. `index.md` bekommt je Seite eine Zeile `- [[slug]] — Einzeiler`, alphabetisch.
+4. `log.md` bekommt je Schreibvorgang eine Zeile.
+5. Beim Schreiben einer bestehenden Seite bleibt `created` erhalten, `updated` wird gesetzt,
+   das Protokoll bekommt einen `update`-Eintrag.
+
+Injiziert in den Systemprompt wird **nur `index.md`** (R25), nicht die Seiten selbst. Seiten
+holt der Agent über `memory_read`.
+
+### 4.3 Freigabepfad für schreibende Werkzeuge
+
+```
+ApprovalFn = Callable[[ToolRequest], bool]
+ToolRequest = dataclass(name: str, args: dict, wirkung: str)
+```
+
+| Betrieb | Freigabe | Verhalten |
+|---|---|---|
+| CLI | fragt auf stdin: „Werkzeug X will Y. Ausführen? [j/N]" | `j` führt aus, alles andere lehnt ab |
+| MCP-Server | kein `ApprovalFn` | `wartet_freigabe`, keine Wirkung (R59) |
+| A2A-Server | kein `ApprovalFn` | `wartet_freigabe`, Aufgabe endet mit diesem Text (R60) |
+| Bibliothek | Aufrufer übergibt `ApprovalFn` | ohne Angabe `wartet_freigabe` |
+
+Freigabepflichtig sind genau zwei Werkzeuge: `write_note` und `memory_write`. Alle anderen
+Werkzeuge lesen nur. Ein Werkzeug, das schreibt und nicht in dieser Liste steht, wird nicht
+registriert (R75).
+
+Ein Werkzeugargument kann die Freigabe nie ersetzen (N4). Im Serverbetrieb gibt es keinen Weg,
+die Freigabe nachzuholen — Grenze RIS9.
+
+## 5. Konfiguration
+
+Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
+
+| Schlüssel | Umgebung | Vorgabe | Bedeutung |
+|---|---|---|---|
+| `profile` | `SKILLAGENT_PROFILE` | `local` | Profilname, siehe 5.1 |
+| `base_url` | `OPENAI_BASE_URL` | aus Profil | OpenAI-kompatibler Endpunkt |
+| `api_key` | `OPENAI_API_KEY` (schlägt die profil eigene Variable) | aus Profil | Bearer-Token; Quelle je Profil siehe 5.1, Profil `local` braucht keinen |
+| `model` | `SKILLAGENT_MODEL` | aus Profil | Modellkennung |
+| `max_tokens` | `SKILLAGENT_MAX_TOKENS` | `4096` | Obergrenze je Modellantwort |
+| `max_turns` | `SKILLAGENT_MAX_TURNS` | `12` | Obergrenze der Schleife |
+| `temperature` | `SKILLAGENT_TEMPERATURE` | `0.2` | Stichprobenwert |
+| `notes_dir` | `SKILLAGENT_NOTES_DIR` | `./notes` | Wurzel der Notizwerkzeuge |
+| `skills_dir` | `SKILLAGENT_SKILLS_DIR` | `./skills` | SKILL.md-Korpus |
+| `memory_dir` | `SKILLAGENT_MEMORY_DIR` | `~/.local/share/skillagent` | Sitzungen, Wiki, Aufgaben |
+| `wiki_index_budget` | — | `6000` | Zeichen des `index.md` im Systemprompt |
+| `mcp.servers.<name>` | — | `{}` | stdio (`command`, `args`, `env`) oder `url` |
+| `a2a.host` | — | `127.0.0.1` | Bindeadresse |
+| `a2a.port` | — | `8787` | Port |
+| `a2a.rpc_path` | — | `/rpc` | Pfad der JSON-RPC-Schnittstelle |
+| `a2a.token` | `SKILLAGENT_A2A_TOKEN` | leer | Pflicht, sobald `a2a.host` nicht lokal ist |
+| `a2a.max_body_bytes` | — | `1048576` | Grenze des Anfragerumpfs |
+| `a2a.peers` | — | `[]` | erlaubte Partner-URLs für `a2a_send` (R74); leer erlaubt nur `127.0.0.1`/`localhost` |
+
+### 5.1 Profile (E5, gemessen am 2026-12-10)
+
+| Profil | `base_url` | `model` | Schlüsselquelle | Kontext | Werkzeugaufruf gemessen |
+|---|---|---|---|---|---|
+| `local` | `http://127.0.0.1:8080/v1` | `Nemotron-3.5-Bolt-E4B` | keiner (leer erlaubt) | 65536 | ja, 5,6 s, `finish_reason: tool_calls` |
+| `cloud` | `https://ollama.com/v1` | `deepseek-v4.1-flash:1017` | `OLLAMA_API_KEY`, überschreibbar durch `OPENAI_API_KEY` | Anbieter | nicht geprüft (erst im Echtlauf) |
+
+Beide Wege werden gebaut (R69); `local` ist die Vorgabe, weil ohne Kosten und ohne Netz.
+Messwerte des Checks: `qwen2.5-7b-instruct` ruft Werkzeuge nativ auf, hat aber nur 8192 Kontext
+(zu klein für Schleife plus Werkzeugschemata); `deepseek-v4-pro-qwen3.5-9b` 16384 Kontext und
+`enable_thinking:false` nötig. Beide sind als Profil nicht vorgesehen, bleiben aber als Eintrag
+in llama-swap unverändert.
+
+`OPENAI_API_KEY` und `OLLAMA_API_KEY` erscheinen nie in Protokoll, Fehlertext oder Transkript.
+
+## 6. Anforderungen und Abnahmekriterien
+
+Jede Zeile ist ein Test. „Stufe" verweist auf §11.
+
+### 6.1 Konfiguration
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R01 | TOML-Wert überschreibt Profil, Umgebungsvariable überschreibt TOML, CLI überschreibt Umgebung; beim Schlüssel schlägt `OPENAI_API_KEY` die profil eigene Variable | ST1 |
+| R02 | Leerer `api_key` im Profil `cloud` → `ConfigError`, Text nennt beide Variablen (`OLLAMA_API_KEY`, überschreibbar durch `OPENAI_API_KEY`); Profil `local` startet mit leerem Schlüssel ohne Fehler | ST1 |
+| R03 | Unbekannter TOML-Schlüssel → `ConfigError` mit Liste der gültigen Schlüssel | ST1 |
+| R04 | MCP-Eintrag ohne `command` und ohne `url` → `ConfigError`, Text nennt den Servernamen | ST3 |
+| R65 | `a2a.host` außerhalb `127.0.0.1`/`localhost` und leeres `a2a.token` → `ConfigError` mit Hinweis auf `SKILLAGENT_A2A_TOKEN` | ST4 |
+
+### 6.2 Modell-Client
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R05 | Anfrage enthält genau `model`, `messages`, `temperature`, `max_tokens`, `tools[{type:"function",function:{name,description,parameters}}]`, `tool_choice:"auto"`; ohne Werkzeuge fehlt `tools`; `max_tokens` ist der Wert aus §5 | ST1 |
+| R06 | Antwort wird zu `(content, tool_calls[], finish_reason)`; `arguments` wird als JSON gelesen | ST1 |
+| R07 | `arguments`, das kein JSON ist, wird zu einem Werkzeugfehler „Argumente sind kein JSON …", keine Ausnahme | ST1 |
+| R08 | HTTP 429 → ein Wiederholungsversuch nach Wartezeit, danach `LLMError` mit Statuscode und 200 Zeichen Rumpf; kein Schlüssel im Text | ST1 |
+| R09 | HTTP 400 mit „tools" im Rumpf → `LLMError` mit dem Hinweis „Endpunkt unterstützt keine Werkzeugaufrufe" und dem Modellnamen | ST1 |
+
+### 6.3 Werkzeuge
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R10 | `@tool` leitet JSON-Schema aus Typhinweisen und Vorgaben ab, `description` aus dem Docstring | ST1 |
+| R11 | Parameter ohne Typhinweis → `ToolDefinitionError` beim Import | ST1 |
+| R12 | Unbekannter Werkzeugname → `ToolResult(is_error=True)`, Text „Unbekanntes Werkzeug: X. Verfügbar: …"; kein Aufruf | ST1 |
+| R13 | Werkzeug wirft `ValueError("x")` → `ToolResult(is_error=True)` mit „x" und einem Folgesatz; Schleife läuft weiter | ST1 |
+| R14 | Fehlendes Pflichtargument → `ToolResult(is_error=True)`, Werkzeug wird nicht aufgerufen | ST1 |
+| R15 | `read_note("../passwords.txt")` und `read_note("/etc/passwd")` lesen nur `<notes_dir>/passwords.txt`; fehlt die Datei → „Keine Notiz namens passwords.txt". Geprüft wird der aufgelöste Pfad | ST1 |
+| R16 | `write_note` ohne `ApprovalFn` → `is_error=True`, Text beginnt mit `wartet_freigabe`, Datei entsteht nicht; ablehnender `ApprovalFn` → dasselbe; zustimmender → Datei entsteht | ST1 |
+| R17 | `search_notes("wort")` findet Notizen mit dem Wort und nennt Datei und Zeile | ST1 |
+| R75 | Ein Werkzeug, das schreibt und nicht in der Liste aus §4.3 steht, scheitert beim Registrieren mit `ToolDefinitionError`, der den Namen und die Liste nennt | ST1 |
+
+### 6.4 Schleife
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R18 | Zwei `tool_calls` in einem Zug: beide ausgeführt, beide Ergebnisse mit passender `tool_call_id` angehängt, Modell erneut aufgerufen; `finish_reason="stop"` beendet | ST1 |
+| R19 | Endlose Werkzeuganfragen: genau `max_turns` Modellaufrufe, dann `stop_reason="max_turns"` mit „Nach {max_turns} Schritten abgebrochen"; Test mit `max_turns=3` prüft die Drei | ST1 |
+| R20 | Jeder Werkzeugaufruf wird als JSON-Zeile in `<memory_dir>/tools.log` geschrieben (`session`, `tool`, `args_hash`, `ok`, `ms`) | ST1 |
+| R21 | Systemprompt enthält in dieser Reihenfolge: Rollentext, Skillhinweis, Wiki-Index, Werkzeugnamen; Golden-Fixture vergleicht den Text | ST1 |
+
+### 6.5 Gedächtnis: Sitzung und Wiki
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R22 | `Agent(session="s1")` schreibt jede Nachricht nach `sessions/s1.jsonl`; ein zweiter `Agent(session="s1")` sendet dieselbe Vorgeschichte als erste Anfrage | ST1 |
+| R23 | Mit zustimmendem `ApprovalFn` (Testvorbedingung): `memory_write("urlaub-2026", text, links=["reisen"])` legt `wiki/pages/urlaub-2026.md` an (Frontmatter `title`, `created`, `updated`, `tags`), ergänzt `index.md` um genau eine alphabetisch einsortierte Zeile und hängt einen `log.md`-Eintrag an | ST1 |
+| R24 | Neue Seite mit `links=[]` → `is_error=True`, Text „Neue Seite braucht mindestens einen Verweis auf eine bestehende Seite"; Datei entsteht nicht. Mit `links=["reisen"]`, wobei `reisen` fehlt → `is_error=True`, Text nennt die unbekannte Seite | ST1 |
+| R25 | `index.md` steht im Systemprompt; über `wiki_index_budget` wird an der letzten vollständigen Zeile gekürzt, nie mitten in einer Zeile | ST1 |
+| R26 | `memory_search("urlaub")` findet `Urlaub` und `urlaubsreif` in Seiten (casefold), höchstens `limit` Treffer, je Treffer Pfad und Zeilennummer | ST1 |
+| R27 | Leeres Wiki (kein `index.md`) startet mit leerem Block, ohne Fehler; der erste `memory_write` legt `index.md` und `log.md` an | ST1 |
+| R67 | `memory_read("urlaub-2026")` liefert den Seitentext samt Frontmatter und Verweisen; unbekannte Seite → `is_error=True` mit Liste der vorhandenen Seiten | ST1 |
+| R68 | `memory_lint()` liefert getrennt: Seiten ohne eingehenden Verweis, `[[verweise]]` auf fehlende Seiten, Seiten ohne Frontmatter-Feld; Ausgabe deutsch, Zählung je Gruppe | ST1 |
+| R61 | `tools.log` über 10 MB wird nach `tools.log.1` verschoben und neu begonnen; Sitzungsdateien werden nicht automatisch gelöscht (Grenze RIS10) | ST1 |
+
+### 6.6 Skills
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R28 | `parse_skill()` liefert aus schema-konformer Datei Name, Beschreibung, Version, Tags, Trigger, `dangerous`, `requires_review`, `permissions` und die 13 Abschnitte | ST2 |
+| R29 | SKILL.md ohne Frontmatter → `SkillFormatError` mit Dateinamen; eine kaputte Datei bricht den Korpus nicht ab (Warnung, Überspringen, Anzahl geprüft) | ST2 |
+| R30 | `registry.json` (skiLL.Md v2.0.0) wird gelesen; jeder Eintrag mit vorhandener `path/SKILL.md` ist lesbar, ein fehlender Pfad erzeugt eine Warnung und wird übersprungen | ST2 |
+| R31 | `skill_list()` liefert nur `Name — Beschreibung — Trigger`; der Ist-Wert der Ausgabelänge des Beispielkorpus wird gemessen und in §15 eingetragen (Schätzung: unter 4000 Zeichen) | ST2 |
+| R32 | `skill_hint(text)` ist rein: Namen, deren `triggers` oder `tags` als Teilstring (casefold) passen, höchstens 5; Testtabelle mit 6 Zeilen, darunter kein Treffer und `Massnahme` gegen `maßnahme` | ST2 |
+| R33 | `skill_load(name)` liefert den vollen Text einmal; zweiter Aufruf in derselben Sitzung antwortet „bereits geladen" ohne zweite Kopie | ST2 |
+| R34 | Skill mit `dangerous: true` oder `requires_review: true`: dem Ergebnis wird eine deutsche Warnzeile vorangestellt | ST2 |
+
+### 6.7 MCP-Client
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R35 | Beim Verbinden `server/discover` mit `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: server/discover`, `Accept: application/json, text/event-stream`; Server ohne `2026-07-28` in `supportedVersions` → deutscher Fehler | ST3 |
+| R36 | `tools/list` registriert als `mcp_<server>_<tool>` (`.`/`-` → `_`), `inputSchema` unverändert | ST3 |
+| R37 | `tools/call` sendet `Mcp-Method: tools/call`, `Mcp-Name: <tool>`, in `params._meta` `io.modelcontextprotocol/protocolVersion` und `io.modelcontextprotocol/clientCapabilities`; Mitschnitt wird geprüft | ST3 |
+| R38 | Antwort `resultType:"input_required"` → `is_error=True` mit der geforderten Eingabe; nie als Erfolg | ST3 |
+| R39 | Antwort ohne `resultType` gilt als `complete` | ST3 |
+| R40 | Server scheitert beim Start: Agent läuft weiter, Werkzeuge fehlen, Warnung, `skillagent tools` nennt den Grund | ST3 |
+| R41 | Echter stdio-Server (`mcp-server-time` über `uvx`): Werkzeug über die Schleife aufgerufen, echte Zeit erreicht das Modell | ST3 |
+
+### 6.8 MCP-Server
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R42 | `skillagent serve --mcp` bietet `skill_list`, `skill_load`, `memory_search`, `memory_read` unter `/mcp` — gleiche Namen wie lokal; `server/discover` antwortet `resultType:"complete"`, `supportedVersions:["2026-07-28"]`, `serverInfo` | ST5 |
+| R43 | `tools/list` enthält `ttlMs` und `cacheScope:"private"` | ST5 |
+| R44 | `tools/call` mit abweichendem `Mcp-Name` → HTTP 400, Code `-32020` | ST5 |
+| R59 | `memory_write` über MCP → `wartet_freigabe`, Wiki unverändert | ST5 |
+
+### 6.9 A2A-Server
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R45 | `GET /.well-known/agent-card.json` liefert `name`, `description`, `version`, `supportedInterfaces[{url, protocolBinding:"JSONRPC", protocolVersion:"1.0"}]`, `capabilities{streaming:true nach ST6, sonst false, pushNotifications:false}`, `defaultInputModes:["text/plain"]`, `defaultOutputModes:["text/plain"]`, `skills[]` aus dem Skill-Korpus (`id`, `name`, `description`, `tags`) | ST4 |
+| R46 | `POST /rpc` `SendMessage` (`{"role":"ROLE_USER","parts":[{"text":"…"}],"messageId":"m1"}`) mit `A2A-Version: 1.0` antwortet `result.task{id, contextId, status:{state:"TASK_STATE_COMPLETED"}, artifacts:[{artifactId, parts:[{text}]}]}`; Artefakttext = Antwort des Agenten | ST4 |
+| R47 | `A2A-Version: 9.9` → `-32009`; fehlende Kopfzeile gilt als `0.3` → ebenfalls `-32009` | ST4 |
+| R48 | `GetTask` unbekannt → `-32001`; `CancelTask` auf abgeschlossener Aufgabe → `-32002`; auf laufender → `TASK_STATE_CANCELED` | ST4 |
+| R49 | Zwei `SendMessage` mit gleichem `contextId` teilen eine Gedächtnissitzung (geprüft am Mitschnitt) | ST4 |
+| R50 | `ListTasks` nach Statuszeit absteigend, `pageSize` eingehalten, `nextPageToken` immer vorhanden (`""` am Ende) | ST4 |
+| R51 | `contextId`, der der `taskId` widerspricht → JSON-RPC-Fehler, keine stille Zusammenlegung | ST4 |
+| R52 | `a2a.token` gesetzt und `Authorization` fehlt → HTTP 401 | ST4 |
+| R60 | `write_note` über A2A: `wartet_freigabe`, Aufgabe endet mit diesem Text, Datei entsteht nicht | ST4 |
+| R62 | Nebenläufigkeit: zwei gleichzeitige `SendMessage` mit verschiedenen `contextId` vermischen kein Gedächtnis; gleiche `contextId` laufen über ein Sperrobjekt je Sitzung nacheinander | ST4 |
+| R63 | Neustart: abgeschlossene Aufgabe bleibt über `GetTask` lesbar; offene Aufgabe steht danach auf `TASK_STATE_FAILED`, Grund `neustart` | ST4 |
+| R64 | Rumpf über `a2a.max_body_bytes` → HTTP 413, kein Agentenlauf, kein Eintrag im Speicher | ST4 |
+| R66 | Interop in drei Teilen: (a) der offizielle Client `a2a card get <url>` liest die Card fehlerfrei, `a2a send -a <url> "Welche Notizen gibt es?"` liefert Aufgabe und Artefakttext; (b) Gegenrichtung ohne Fremdsoftware: `a2a_send` gegen eine zweite `skillagent`-Instanz auf einem anderen Port liefert deren Antwort; (c) ist `a2a-serve` installiert, liefert `a2a_send` auch dessen Antwort, sonst entfällt (c) mit Grund in der EVIDENCE | ST4 |
+
+### 6.10 A2A-Client
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R53 | `a2a_send(url, text)` liest die Card, wählt die erste `JSONRPC`-Schnittstelle, sendet `A2A-Version: 1.0`, fragt `GetTask` bis zum Endzustand, liefert den Artefakttext; nicht erreichbarer Partner → `is_error=True` mit URL | ST4 |
+| R54 | Card mit `protocolVersion` ungleich `1.0` → deutscher Fehler mit gefundener Version | ST4 |
+| R74 | `a2a_send` auf eine URL außerhalb `a2a.peers` → `is_error=True` mit der erlaubten Liste, kein Aufruf. Leere Liste erlaubt nur `http://127.0.0.1` und `http://localhost`. Schema außer `http`/`https` → `is_error=True`. Umleitungen werden nicht verfolgt | ST4 |
+| R76 | `GetExtendedAgentCard` → JSON-RPC-Fehler `-32004` (NZ7) | ST4 |
+
+### 6.11 A2A-Streaming (Stufe 6, durch E4 = b beauftragt)
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R70 | `SendStreamingMessage` antwortet `text/event-stream`; erstes Ereignis ist die Aufgabe im Zustand `TASK_STATE_WORKING`, weitere `statusUpdate`- und `artifactUpdate`-Ereignisse, das letzte trägt einen Endzustand, danach endet der Strom. Reihenfolge der Ereignisse wird geprüft | ST6 |
+| R71 | `SubscribeToTask` auf eine laufende Aufgabe liefert als erstes Ereignis die Aufgabe im aktuellen Zustand; auf eine abgeschlossene Aufgabe → `-32004` | ST6 |
+| R72 | Agent-Card meldet nach ST6 `capabilities.streaming: true`; vor ST6 meldet sie `false` (N6, geprüft in beiden Ständen) | ST6 |
+| R73 | Bricht der Client den Strom ab, leidet die Aufgabe nicht: `GetTask` liefert danach den Endzustand | ST6 |
+
+### 6.12 CLI und Echtlauf
+
+| ID | Prüfung | Stufe |
+|---|---|---|
+| R55 | `skillagent chat` gibt deutsche Bezeichner aus (`Frage:`, `Werkzeug:`, `Antwort:`, `Schritte:`), `--once "…"` antwortet und endet mit Code 0, unbekannter Schalter → Code 2; die Freigaberückfrage erscheint deutsch, ohne `j` gilt sie als Ablehnung | ST1 |
+| R56 | `skillagent skills sync <git-url>` klont oder aktualisiert in `skills_dir` (Unterprozess `git`, keine Shell) und verweigert den Lauf bei lokalen Änderungen | ST2 |
+| R57 | `skillagent tools` und `skillagent skills list` geben Tabellen aus | ST2 |
+| R58 | Echtlauf mit `examples/notes` und der Frage „Wann startet der Kurs?" wird über `list_notes` → `read_note` → Prosa-Antwort beantwortet; Reihenfolge in `tools.log`, Transkript in der EVIDENCE | G |
+| R69 | `--profile local` und `--profile cloud` starten mit den Werten aus §5.1; beide laufen R58 durch, die Ergebnisse stehen getrennt in der EVIDENCE | G |
+
+## 7. Invarianten
+
+| ID | Invariante |
+|---|---|
+| N1 | Nur OpenAI-kompatibles `/chat/completions`. Kein `anthropic`, kein Anbieter-SDK |
+| N2 | Abhängigkeiten ausschließlich aus §12.1 |
+| N3 | Werkzeugargumente, MCP-Ergebnisse und A2A-Nachrichten sind nicht vertrauenswürdig: Dateipfade auf `Path(x).name` reduziert, kein `eval`, keine Shell. Netzwerkziele erreicht der Agent nur über die Partnerliste aus R74 |
+| N4 | Jede schreibende oder löschende Wirkung braucht den Freigabepfad aus §4.3; ohne Freigabepfad gilt „keine Wirkung" |
+| N5 | Geheimnisse stehen nie in Protokoll, Transkript, Fehlertext oder EVIDENCE |
+| N6 | Die Agent-Card meldet keine Fähigkeit, die nicht gebaut ist |
+| N7 | Der skiLL.Md-Korpus wird nur gelesen; `sync` schreibt ausschließlich in `skills_dir` |
+| N8 | Oberfläche deutsch, Code und README englisch |
+| N9 | `max_turns` ist Pflicht; kein unbegrenzter Lauf auf irgendeinem Weg |
+| N10 | Das Verhalten aus dem Artikel (`list_notes` → `read_note` → Antwort) bleibt unverändert nutzbar |
+| N11 | Das Wiki ist die einzige Langzeitablage des Agenten; Sitzungen sind Protokoll, keine Wissensbasis |
+
+## 8. Alternativen
+
+| ID | Alternative | Ablehnung |
+|---|---|---|
+| ALT1 | Fertiges Framework (LangChain, CrewAI, smolagents) | Verdeckt die Mechanik, die der Auftrag sichtbar machen will; großer Abhängigkeitsbaum |
+| ALT2 | Anthropic-SDK wie im Artikel | Der Auftrag verlangt OpenAI-kompatible Endpunkte |
+| ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein; ein Bruch bei einer SDK-Revision ist nicht belegt, die Gefahr ungeprüft. Das Wire-Format steht vollständig in Q4 |
+| ALT4 | MCP selbst sprechen statt SDK | Kopfzeilenabgleich, `resultType` und MRTR-`requestState` sind die teuersten Fehlerquellen; das SDK ist die Referenz (Q2) |
+| ALT5 | Skills beim Start vollständig in den Prompt | Kontextkosten wachsen mit jedem Skill; Größe wird in ST2 gemessen (R31), die Ablehnung stützt sich auf Q5, nicht auf eine Zahl |
+| ALT6 | Vektor-Gedächtnis (sqlite-vec, Embeddings) | Durch E3 verworfen: das Wiki trägt Verweise und Widersprüche selbst, ohne zweites Modell |
+| ALT7 | Faktenliste `facts.md` statt Wiki | Durch E3 verworfen: eine Liste hat keine Verweise, keinen Katalog und keine Lint-Prüfung; sie wächst zu einem unstrukturierten Block |
+| ALT8 | Nur ein Modellprofil (lokal oder Cloud) | Beide sind baubar und billig umschaltbar; ein Entweder-oder nähme eine Fähigkeit ohne Not weg. Profilwechsel ist eine Konfigurationszeile (R69) |
+
+## 9. Risiken
+
+| ID | Risiko | Gegenmaßnahme |
+|---|---|---|
+| RIS1 | Das Modell ruft Werkzeuge schlecht auf (falsches Werkzeug, gar keinen Aufruf) | R12/R13 nennen dem Modell die verfügbaren Werkzeuge und den nächsten Schritt; Profil `cloud` als Rückfall (R69, RIS12); Messung im Echtlauf |
+| RIS2 | Das MCP-SDK weicht von der Skill-Dokumentation ab | R35–R39 prüfen die echten Anfragen am laufenden Server; Q2 bleibt maßgeblich |
+| RIS3 | A2A-Interop mit fremden Agenten ist ungetestet | **behoben durch R66**: (a) offizieller `a2a`-Client gegen unseren Server, (b) unser Client gegen eine zweite Instanz, (c) optional `a2a-serve` |
+| RIS4 | Prompt-Injection über Skill-Texte, MCP-Ergebnisse, A2A-Nachrichten oder Wiki-Seiten | N3, N4; Fremdtext wird im Prompt als fremd markiert; keine Shell |
+| RIS5 | Unbegrenzte Kosten durch lange Schleifen | `max_turns` (R19), `max_tokens` (R05), ein Aufruf je Zug |
+| RIS6 | Geheimnisse im Transkript | N5; Protokoll maskiert Kopfzeilen; Test prüft den Mitschnitt auf den Schlüsselwert |
+| RIS7 | skiLL.Md ändert das Format (v3) | Parser tolerant (R29): Warnung und Überspringen statt Absturz |
+| RIS8 | Port belegt | Deutsche Fehlermeldung, `--port` als Schalter |
+| RIS9 | Schreibende Werkzeuge sind im Serverbetrieb nie ausführbar | Bewusst: fail closed (§4.3), in der README als Grenze genannt |
+| RIS10 | Zustand wächst unbegrenzt (`tools.log`, `sessions/*.jsonl`, Wiki, `tasks.jsonl`) | `tools.log` rotiert (R61); Wiki-Index hat ein Budget (R25); Sitzungen und Aufgaben werden nicht automatisch gelöscht — der Betreiber räumt auf, Grenze in der README |
+| RIS11 | Dienst ohne TLS und ohne Ratenbegrenzung | `127.0.0.1` als Vorgabe, Token-Pflicht bei nicht-lokalem Host (R65), Rumpfgrenze (R64); TLS und Ratenbegrenzung gehören vor den Dienst |
+| RIS12 | Das kleine lokale Modell (4B wirksam) ist für mehrstufige Aufgaben zu schwach | R58 wird auf beiden Profilen gefahren (R69); die EVIDENCE nennt je Profil, ob die Werkzeugfolge vollständig war. Bei Ausfall bleibt `cloud` als Vorgabe, ohne Codeänderung |
+| RIS13 | SSRF über `a2a_send`: das Modell könnte eine beliebige URL aufrufen (interne Dienste, Metadaten-Endpunkt) | Partnerliste `a2a.peers` in der Konfiguration (R74); ohne Eintrag nur `127.0.0.1` und `localhost`; nur `http`/`https`; keine Umleitungen |
+
+## 10. Entscheidungen
+
+### 10.1 Entschieden (Eintrag, Datum, betroffene Stellen)
+
+| ID | Datum | Entscheidung | betroffene Stellen |
+|---|---|---|---|
+| E1 | 2026-12-10 | Projektname `skillagent`, Pfad `~/projects/skillagent`, Repo `FBR65/skillagent`, MIT, privat | §12, §15 |
+| E2 | 2026-12-10 | Zusätzlich MCP-Server bauen (Stufe 5) | §4, §6.8, §11 |
+| E3 | 2026-12-10 | Gedächtnis als verlinktes Markdown-Wiki nach Q7 statt Faktenliste, ohne Embeddings | §4.2, §6.5, NZ3, ALT6, ALT7, N11 |
+| E4 | 2026-12-10 | A2A mit Streaming (`SendStreamingMessage`, `SubscribeToTask`) in Stufe 6 | §6.11, §11, R72 |
+| E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft | §5.1, R69, RIS12 |
+| E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 |
+
+### 10.2 Offen
+
+| ID | Frage | Stand | Was Frank tun muss |
+|---|---|---|---|
+| — | keine | Alle sechs Entscheidungen (E1–E6) sind beantwortet | Freigabe erteilen oder Änderungen je Abschnitt nennen |
+
+## 11. Stufen
+
+Jede Stufe endet mit Bericht und Haltepunkt; die nächste Stufe braucht eine neue Freigabe.
+Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
+
+| ID | Inhalt | Anforderungen | Aufwand (Schätzung) |
+|---|---|---|---|
+| ST1 | Konfiguration mit Profilen, Modell-Client, Werkzeuge, Schleife, Gedächtnis (Sitzung + Wiki), Notizwerkzeuge, CLI `chat` | R01–R03, R05–R27, R55, R61, R67, R68, R75 | etwa 4 h für 31 Anforderungen |
+| ST2 | Skills (Lesen, Registry, Hinweise, Laden, Sync) | R28–R34, R56, R57 | etwa 1,5 h für 9 Anforderungen |
+| ST3 | MCP-Client (stdio und streamable-http) | R04, R35–R41 | etwa 2 h für 8 Anforderungen |
+| ST4 | A2A-Server mit Aufgabenspeicher, A2A-Client, Interop gegen den offiziellen Client | R45–R54, R60, R62–R66, R74, R76 | etwa 3,5 h für 17 Anforderungen |
+| ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
+| ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
+| G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
+
+Die Stunden sind Schätzungen ohne Messgrundlage. Nach ST1 wird neu geschätzt (gemessene Zeit
+für 31 Anforderungen, hochgerechnet auf ST2–ST6) und diese Tabelle ersetzt. Jede Stufe wird
+erst nach ihrer Neuschätzung freigegeben.
+
+## 12. Setup-Plan
+
+Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewählten Namen und Pfad.
+
+- `git init` im Projektverzeichnis, Prüfpunkt-Commit bei SPEC und nach jedem GREEN/REFACTOR.
+- `uv init`, `uv python pin 3.12`, `uv add` der Abhängigkeiten aus §12.1.
+- Werkzeuge: `ruff`, `mypy --strict` auf `src`, `pytest` mit Abdeckung, `hypothesis`, `mutmut`,
+  `pytest-randomly`.
+- Privates Repo `FBR65/skillagent` (SSH und Token vorhanden), Push nach der EVIDENCE.
+- Keine Systempakete, keine Dienste, keine Autostart-Einheiten.
+
+### 12.1 Abhängigkeiten mit Begründung
+
+| Paket | Zweck | Warum nicht Standardbibliothek |
+|---|---|---|
+| `httpx` | HTTP-Client für `/chat/completions` und A2A | `urllib` bietet keine bequemen Zeitlimits, Wiederholungen und Kopfzeilensteuerung |
+| `pydantic` | Validierung der A2A- und MCP-Nutzlasten | Handprüfung wäre mehr Code; kommt mit `mcp` ohnehin |
+| `pyyaml` | Frontmatter von SKILL.md und Wiki-Seiten | Kein YAML-Leser in der Standardbibliothek |
+| `mcp` (>=2.3) | MCP-2.0-Client und -Server | Eigenbau ist die teuerste Fehlerquelle (ALT4) |
+| `starlette` | HTTP-Rahmen für A2A-RPC, Card und SSE | Gleiche Basis wie der MCP-Transport |
+| `uvicorn` | ASGI-Server | Ohne ihn kein laufender Endpunkt |
+| `pytest`, `pytest-cov` | Tests und Abdeckung | Entwicklung |
+| `pytest-randomly` | Reihenfolgezufall im GAUNTLET | Entwicklung |
+| `ruff` | Lint und Format | Entwicklung |
+| `mypy` | Typprüfung | Entwicklung |
+| `hypothesis` | Eigenschaftstests für Schema- und Pfadlogik | Entwicklung |
+| `mutmut` | Mutationsprüfung | Entwicklung |
+
+### 12.2 Vorabprüfung (vor ST1)
+
+| Prüfung | Befehl | Stand 2026-12-10 |
+|---|---|---|
+| Profil `cloud`: Schlüssel | Eintrag in `~/.hermes/.env` | vorhanden |
+| Profil `local`: Endpunkt | `curl -s http://127.0.0.1:8080/v1/models` | erreichbar, 15 Einträge |
+| Profil `local`: Werkzeugaufruf | Probe mit `tools`-Feld gegen `Nemotron-3.5-Bolt-E4B` | ja, `finish_reason: tool_calls` |
+| SSH zu GitHub | `ssh -T git@github.com` | nicht blockierend für ST1, nötig für den Push |
+| Testserver für R41 | `uvx mcp-server-time --help` | wird vor ST3 geprüft |
+| A2A-Prüfwerkzeuge für R66 | `a2a --version`, zweite `skillagent`-Instanz auf Port 8788 | vor ST4 geprüft; die `a2a`-Installation braucht eine eigene Freigabe |
+
+### 12.3 Werkzeuge für Prüfungen (nicht Teil des Pakets)
+
+| Werkzeug | Zweck | Installation |
+|---|---|---|
+| `a2a` (offizieller Client, Go) | R66: Interop in beiden Richtungen | `install.sh` aus `a2aproject/a2a-cli` oder `go install`; Ausführung nur nach eigener Freigabe |
+| `a2a-serve` (`github.com/a2aproject/a2a-serve`, Apache-2.0, Go) | R66 Teil (c): fremder A2A-Partner | `go install` oder Release-Binär; optional, Teil (b) genügt ohne Netz |
+| `uvx mcp-server-time` | R41 | `uvx`, kein Systempaket |
+| llama-swap `:8080` | Profil `local` (R69) | vorhanden, unverändert |
+
+## 13. GAUNTLET
+
+| Schicht | Befehl | Bestehen |
+|---|---|---|
+| Testlauf | `uv run pytest` | 0 Fehlschläge, 0 übersprungen außer Integrationsmarken (R41, R66, brauchen Netz) |
+| Typen | `uv run mypy --strict src` | 0 Fehler |
+| Lint und Format | `uv run ruff check .` und `uv run ruff format --check .` | 0 Befunde |
+| Abdeckung der geänderten Zeilen | `uv run pytest --cov=skillagent --cov-report=term-missing` | 100 % der neuen Zeilen |
+| Mutation | `uv run mutmut run`, sonst 5 handgeschriebene Mutanten | kein Überlebender ohne Gleichwertigkeitsgrund |
+| Echtlauf | R58 und R69 gegen beide Profile | Werkzeugfolge, Antwort und Profil in der EVIDENCE |
+| Interop | R66 | `a2a card get` und `a2a send` liefern Aufgabe und Artefakt |
+| Testgesundheit | `uv run pytest -p randomly` zweimal | gleiches Ergebnis |
+| Geheimnisse | Durchsicht des Diff auf Schlüsselmuster | kein Treffer, keine echten Notizinhalte in Fixtures |
+
+## 14. Was ich von Frank brauche
+
+1. Freigabe dieses SPEC (Revision 4) oder die gewünschten Änderungen je Abschnitt.
+2. Ob ST1 direkt nach der Freigabe starten darf.
+
+Stille ist keine Freigabe.
+
+## 15. Historie
+
+| Revision | Datum | Änderung |
+|---|---|---|
+| 1 | 2026-12-10 | Erste Fassung, englisch, ohne Alternativen- und Risikotabelle |
+| 2 | 2026-12-10 | Deutsche Neufassung, nummeriert, ALT1–ALT6, RIS1–RIS8 |
+| 3 | 2026-12-10 | Fresh-Eyes-Prüfung eingearbeitet (17 Befunde): Problemstellung, Aufgabenspeicher, Freigabepfad, `max_tokens`, Stufenzuordnung, Werkzeugnamen, Skalabilität, Abhängigkeitsbegründung, `pytest-randomly`, Aufwandsschätzung, Kopplung des Setup-Plans an die Namensentscheidung, Vorabprüfung, Bindeadresse, Kleinigkeiten |
+| 4 | 2026-12-10 | E1–E6 eingearbeitet: Gedächtnis als Wiki (§4.2, R22–R27, R67, R68, N11, ALT7), A2A-Streaming als Stufe 6 (R70–R73), Modellprofile mit Messung (§5.1, R69, RIS12, ALT8), Interop gegen den offiziellen `a2a`-Client (R66, RIS3 geschlossen), MCP-Server-Werkzeugliste auf Wiki-Namen umgestellt (R42, R59) |
+| 5 | 2026-12-10 | Fresh-Eyes-Runde 2 eingearbeitet (8 Befunde): Liste der freigabepflichtigen Werkzeuge (§4.3, R75), R23 mit Freigabe als Testvorbedingung, N3 gegen R53 abgegrenzt und SSRF-Risiko (RIS13, R74, `a2a.peers`), Stufenzählung ST1 auf 31 und ST4 auf 17, §10.2 auf sechs Entscheidungen, Schlüsselauflösung je Profil (§5, §5.1, R01, R02), R66 in drei reproduzierbare Teile, `a2a-serve` mit Quelle (§12.2, §12.3), RIS1-Verweis auf R12/R13, `GetExtendedAgentCard` als NZ7 mit R76 |
+
+Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): offen.

@@ -1,0 +1,143 @@
+"""The agent loop."""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from skillagent.config import AgentConfig
+from skillagent.llm import ChatClient
+from skillagent.memory import SessionStore, ToolLogger
+from skillagent.tools import Registry
+from skillagent.wiki import Wiki
+
+ROLE_TEXT = (
+    "Du bist ein kleiner Agent. Du beantwortest Fragen mit den Werkzeugen, die dir zur "
+    "Verfügung stehen. Nutze ein Werkzeug, wenn du Fakten brauchst, und antworte danach "
+    "in klarer deutscher Sprache. Erfinde keine Inhalte."
+)
+
+
+@dataclass
+class Answer:
+    """Final answer of one question."""
+
+    text: str
+    stop_reason: str = "stop"
+
+
+def build_system_prompt(
+    *,
+    role_text: str,
+    skill_hint: str,
+    wiki_index: str,
+    tool_names: list[str],
+) -> str:
+    """Assemble the system prompt in the fixed order (R21)."""
+    bloecke = [role_text.strip()]
+    if skill_hint.strip():
+        bloecke.append(skill_hint.strip())
+    if wiki_index.strip():
+        bloecke.append(wiki_index.strip())
+    bloecke.append("Werkzeuge: " + ", ".join(tool_names))
+    return "\n\n".join(bloecke)
+
+
+class Agent:
+    """One conversation with one tool registry."""
+
+    def __init__(
+        self,
+        config: AgentConfig,
+        registry: Registry,
+        client: ChatClient,
+        wiki: Wiki,
+        *,
+        session: str = "default",
+        store: SessionStore | None = None,
+        tool_logger: ToolLogger | None = None,
+        skill_hint: str = "",
+    ) -> None:
+        """Wire one conversation: history from the session file, tools, wiki, logging."""
+        self.config = config
+        self.registry = registry
+        self.client = client
+        self.wiki = wiki
+        self.session = session
+        self.store = store or SessionStore(config.memory_dir)
+        self.tool_logger = tool_logger or ToolLogger(config.memory_dir)
+        self.skill_hint = skill_hint
+        self._history: list[dict[str, Any]] = self.store.messages(session)
+
+    def system_prompt(self) -> str:
+        """Build the system prompt of this agent."""
+        return build_system_prompt(
+            role_text=ROLE_TEXT,
+            skill_hint=self.skill_hint,
+            wiki_index=self.wiki.index_text(),
+            tool_names=self.registry.names(),
+        )
+
+    def messages(self) -> list[dict[str, Any]]:
+        """Return the message list that will be sent next."""
+        return [{"role": "system", "content": self.system_prompt()}, *self._history]
+
+    def _remember(self, message: dict[str, Any]) -> None:
+        """Append to the in-memory history and the session file (R22)."""
+        self._history.append(message)
+        self.store.append(self.session, message)
+
+    def ask(self, question: str) -> Answer:
+        """Run the loop until the model stops or `max_turns` is reached (R18, R19)."""
+        self._remember({"role": "user", "content": question})
+        for _schritt in range(self.config.max_turns):
+            antwort = self.client.complete(self.messages(), self.registry.specs())
+            assistant: dict[str, Any] = {"role": "assistant", "content": antwort.content}
+            if antwort.tool_calls:
+                assistant["tool_calls"] = [
+                    {
+                        "id": call.id,
+                        "type": "function",
+                        "function": {"name": call.name, "arguments": call.arguments},
+                    }
+                    for call in antwort.tool_calls
+                ]
+            self._remember(assistant)
+
+            if not antwort.tool_calls:
+                return Answer(text=antwort.content, stop_reason="stop")
+
+            for call in antwort.tool_calls:
+                start = time.perf_counter()
+                ergebnis = self.registry.dispatch(call.name, call.arguments)
+                ms = int((time.perf_counter() - start) * 1000)
+                self.tool_logger.log(
+                    session=self.session,
+                    tool=call.name,
+                    args=_safe_args(call.arguments),
+                    ok=not ergebnis.is_error,
+                    ms=ms,
+                )
+                self._remember(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": ergebnis.text,
+                    }
+                )
+        return Answer(
+            text=f"Nach {self.config.max_turns} Schritten abgebrochen. "
+            f"Die Frage braucht mehr Schritte als erlaubt.",
+            stop_reason="max_turns",
+        )
+
+
+def _safe_args(raw: str) -> dict[str, Any]:
+    """Arguments for the log; never fail on broken JSON."""
+    try:
+        parsed = json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        return {"_unparsed": raw[:200]}
+    return parsed if isinstance(parsed, dict) else {"_value": parsed}

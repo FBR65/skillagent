@@ -1,0 +1,233 @@
+"""Configuration: profiles, environment, TOML."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, fields, replace
+from pathlib import Path
+from typing import Any
+
+
+class ConfigError(Exception):
+    """Invalid or missing configuration."""
+
+
+@dataclass(frozen=True)
+class Profile:
+    """One named endpoint profile."""
+
+    base_url: str
+    model: str
+    key_env: str | None
+
+
+PROFILES: dict[str, Profile] = {
+    "local": Profile("http://127.0.0.1:8080/v1", "Nemotron-3.5-Bolt-E4B", None),
+    "cloud": Profile("https://ollama.com/v1", "deepseek-v4.1-flash:1017", "OLLAMA_API_KEY"),
+}
+
+A2A_KEYS: frozenset[str] = frozenset(
+    {"host", "port", "rpc_path", "token", "max_body_bytes", "peers"}
+)
+
+
+@dataclass(frozen=True)
+class AgentConfig:
+    """Resolved configuration for one agent run."""
+
+    profile: str
+    base_url: str
+    api_key: str
+    model: str
+    max_tokens: int
+    max_turns: int
+    temperature: float
+    notes_dir: Path
+    skills_dir: Path
+    memory_dir: Path
+    wiki_index_budget: int
+    a2a_host: str
+    a2a_port: int
+    a2a_rpc_path: str
+    a2a_token: str
+    a2a_max_body_bytes: int
+    a2a_peers: tuple[str, ...]
+
+
+VALID_KEYS: frozenset[str] = frozenset(f.name for f in fields(AgentConfig)) | {"a2a"}
+
+ENV_MAP: dict[str, str] = {
+    "SKILLAGENT_PROFILE": "profile",
+    "OPENAI_BASE_URL": "base_url",
+    "OPENAI_API_KEY": "api_key",
+    "SKILLAGENT_MODEL": "model",
+    "SKILLAGENT_MAX_TOKENS": "max_tokens",
+    "SKILLAGENT_MAX_TURNS": "max_turns",
+    "SKILLAGENT_TEMPERATURE": "temperature",
+    "SKILLAGENT_NOTES_DIR": "notes_dir",
+    "SKILLAGENT_SKILLS_DIR": "skills_dir",
+    "SKILLAGENT_MEMORY_DIR": "memory_dir",
+    "SKILLAGENT_A2A_TOKEN": "a2a_token",
+}
+
+_INT_KEYS = frozenset(
+    {"max_tokens", "max_turns", "wiki_index_budget", "a2a_port", "a2a_max_body_bytes"}
+)
+_FLOAT_KEYS = frozenset({"temperature"})
+_PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir"})
+
+DEFAULT_MEMORY_DIR = Path("~/.local/share/skillagent")
+
+
+def _coerce(key: str, value: Any) -> Any:
+    """Turn a raw TOML/env value into the field's type."""
+    if key in _INT_KEYS:
+        try:
+            return int(value)
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(
+                f"Schlüssel {key!r} braucht eine ganze Zahl, bekam {value!r}"
+            ) from exc
+    if key in _FLOAT_KEYS:
+        try:
+            return float(value)
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"Schlüssel {key!r} braucht eine Zahl, bekam {value!r}") from exc
+    if key in _PATH_KEYS:
+        return Path(str(value)).expanduser()
+    if key == "a2a_peers":
+        if isinstance(value, str):
+            return tuple(part.strip() for part in value.split(",") if part.strip())
+        return tuple(str(part) for part in value)
+    return value
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    """Read the TOML file and flatten the `[a2a]` table."""
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    flat: dict[str, Any] = {}
+    for key, value in raw.items():
+        if key not in VALID_KEYS:
+            erlaubt = ", ".join(sorted(VALID_KEYS))
+            raise ConfigError(
+                f"Unbekannter Schlüssel in der TOML-Datei: {key!r}. Erlaubt: {erlaubt}"
+            )
+        if key == "a2a":
+            if not isinstance(value, dict):
+                raise ConfigError("Der Abschnitt [a2a] muss eine Tabelle sein")
+            for sub, sub_value in value.items():
+                if sub not in A2A_KEYS:
+                    erlaubt_a2a = ", ".join(sorted(A2A_KEYS))
+                    raise ConfigError(
+                        f"Unbekannter Schlüssel in [a2a]: {sub!r}. Erlaubt: {erlaubt_a2a}"
+                    )
+                flat[f"a2a_{sub}"] = sub_value
+        else:
+            flat[key] = value
+    return flat
+
+
+def _from_env(env: Mapping[str, str]) -> dict[str, Any]:
+    """Collect the known environment variables."""
+    found: dict[str, Any] = {}
+    for env_name, key in ENV_MAP.items():
+        if env_name in env:
+            found[key] = env[env_name]
+    return found
+
+
+def load_config(
+    cli: Mapping[str, Any] | None = None,
+    toml_path: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> AgentConfig:
+    """Load the configuration (CLI > env > TOML > profile default)."""
+    environment = dict(os.environ) if env is None else dict(env)
+    layers: list[dict[str, Any]] = []
+
+    layer_toml = _read_toml(toml_path) if toml_path is not None and toml_path.exists() else {}
+    layer_env = _from_env(environment)
+    layer_cli = dict(cli or {})
+
+    unknown_cli = set(layer_cli) - VALID_KEYS
+    if unknown_cli:
+        erlaubt = ", ".join(sorted(VALID_KEYS))
+        raise ConfigError(f"Unbekannte Angabe: {sorted(unknown_cli)}. Erlaubt: {erlaubt}")
+
+    layers.extend([layer_toml, layer_env, layer_cli])
+    merged: dict[str, Any] = {}
+    for layer in layers:
+        for key, value in layer.items():
+            merged[key] = _coerce(key, value) if key != "profile" else value
+
+    name = str(merged.pop("profile", "local"))
+    if name not in PROFILES:
+        erlaubt = ", ".join(sorted(PROFILES))
+        raise ConfigError(f"Unbekanntes Profil {name!r}. Erlaubt: {erlaubt}")
+    profile = PROFILES[name]
+
+    values: dict[str, Any] = {
+        "profile": name,
+        "base_url": profile.base_url,
+        "api_key": "",
+        "model": profile.model,
+        "max_tokens": 4096,
+        "max_turns": 12,
+        "temperature": 0.2,
+        "notes_dir": Path("./notes"),
+        "skills_dir": Path("./skills"),
+        "memory_dir": DEFAULT_MEMORY_DIR,
+        "wiki_index_budget": 6000,
+        "a2a_host": "127.0.0.1",
+        "a2a_port": 8787,
+        "a2a_rpc_path": "/rpc",
+        "a2a_token": "",
+        "a2a_max_body_bytes": 1048576,
+        "a2a_peers": (),
+    }
+    values.update({k: v for k, v in merged.items() if k in values})
+    values["notes_dir"] = Path(values["notes_dir"]).expanduser()
+    values["skills_dir"] = Path(values["skills_dir"]).expanduser()
+    values["memory_dir"] = Path(values["memory_dir"]).expanduser()
+
+    if not values["api_key"] and profile.key_env is not None:
+        aus_profil = environment.get(profile.key_env, "")
+        if not aus_profil:
+            raise ConfigError(
+                f"Kein Schlüssel für das Profil {name!r}. Setze {profile.key_env} "
+                f"oder OPENAI_API_KEY (OPENAI_API_KEY hat Vorrang)."
+            )
+        values["api_key"] = aus_profil
+
+    return _build(values)
+
+
+def _build(values: dict[str, Any]) -> AgentConfig:
+    """Construct the frozen config from the merged values."""
+    peers = values["a2a_peers"]
+    return AgentConfig(
+        profile=str(values["profile"]),
+        base_url=str(values["base_url"]),
+        api_key=str(values["api_key"]),
+        model=str(values["model"]),
+        max_tokens=int(values["max_tokens"]),
+        max_turns=int(values["max_turns"]),
+        temperature=float(values["temperature"]),
+        notes_dir=Path(values["notes_dir"]),
+        skills_dir=Path(values["skills_dir"]),
+        memory_dir=Path(values["memory_dir"]),
+        wiki_index_budget=int(values["wiki_index_budget"]),
+        a2a_host=str(values["a2a_host"]),
+        a2a_port=int(values["a2a_port"]),
+        a2a_rpc_path=str(values["a2a_rpc_path"]),
+        a2a_token=str(values["a2a_token"]),
+        a2a_max_body_bytes=int(values["a2a_max_body_bytes"]),
+        a2a_peers=tuple(peers),
+    )
+
+
+def with_overrides(config: AgentConfig, **changes: Any) -> AgentConfig:
+    """Return a copy with individual fields replaced."""
+    return replace(config, **changes)
