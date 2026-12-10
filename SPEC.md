@@ -3,7 +3,7 @@
 Status: Revision 10 — ST1–ST6 und Stufe G sind gebaut, gepusht und belegt (`evidence/`); offen ist
 die Freigabe von ST7 (optionale HTTP-API, §4.4, §6.13). Für ST7 ist kein Code geschrieben.
 Datum: 2026-12-10
-Revision: 10 (D1 und D2 von Frank bestätigt, ST7 freigegeben; E11, E12 neu)
+Revision: 10 (die drei offenen Fragen von Frank bestätigt, ST7 freigegeben; E11, E12 neu)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -209,7 +209,7 @@ mit deutschem Text, statt `/mcp` still in die Weiterleitung fallen zu lassen (R9
 | Form | JSON: `POST /chat`, `GET /health` (E8) und `POST /v1/chat/completions` (E9) | Frank: „beides" — Agent nutzen und Agent als Modell anbieten |
 | Prozess | derselbe Prozess, derselbe Port wie A2A | Ein Zustand, eine Adresse; ein zweiter Dienst müsste Sitzung und Wiki teilen (ALT11) |
 | Weiterleitung | FastAPI reicht unbekannte Pfade an die A2A-App weiter | `/rpc` und die Card bleiben erreichbar, ohne zweiten Port (RIS16) |
-| Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). Verfahren HS256 mit gemeinsamem Geheimnis, von Frank bestätigt (D2, E12). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
+| Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). Verfahren HS256 mit gemeinsamem Geheimnis, von Frank bestätigt (E12, bestätigt am 2026-12-10). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
 | Herkunft | `Host`-Kopfzeile muss zum Bindepaar passen (`127.0.0.1:<port>`, `localhost:<port>`), sonst 421 | Schutz gegen DNS-Rebinding: eine fremde Domain, die auf 127.0.0.1 zeigt, schickt ihren eigenen `Host` mit (R88) |
 | Schreiben | kein Freigabeweg; Antwort 200 mit `stop_reason: "wartet_freigabe"` und dem Werkzeug in der Spur | **Gleiche Semantik wie A2A** (R60): das Werkzeug liefert `is_error=True`, die Schleife läuft weiter, das Modell kann die fehlende Freigabe erklären. N4 bleibt: keine Wirkung |
 | Zustand je Anfrage | ein `Agent` je Sitzung, eine Sperre je Sitzung, **prozessweit eine Sperrtabelle für A2A und HTTP** | Wie R62. A2A nutzt `contextId`, HTTP den Namen aus dem Rumpf; beide enden in `sessions/<name>.jsonl`, also müssen beide dieselbe Sperre nehmen (R90) |
