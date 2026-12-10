@@ -113,7 +113,10 @@ def test_llm_non_json_answer_is_reported() -> None:
     assert "kein JSON" in str(err.value)
 
 
-def test_parse_response_without_choices_is_error() -> None:
+def test_chat_client_repr_hides_the_key() -> None:
+    client = ChatClient(base_url="http://x/v1", api_key="streng-geheim", model="m")
+    assert "streng-geheim" not in repr(client)
+    assert "m" in repr(client)
     with pytest.raises(LLMError):
         parse_response({})
 

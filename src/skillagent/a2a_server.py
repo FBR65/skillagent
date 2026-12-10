@@ -1,0 +1,290 @@
+"""A2A 1.0 server (JSON-RPC binding)."""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Callable
+from typing import Any
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from skillagent.a2a_tasks import TERMINAL_STATES, TaskStore
+from skillagent.config import AgentConfig
+
+AgentFactory = Callable[[str], Any]
+
+A2A_VERSION = "1.0"
+SUPPORTED_VERSIONS = {"1.0"}
+ERRORS = {
+    -32001: "TaskNotFoundError",
+    -32002: "TaskNotCancelableError",
+    -32004: "UnsupportedOperationError",
+    -32009: "VersionNotSupportedError",
+    -32600: "InvalidRequest",
+    -32601: "MethodNotFound",
+    -32602: "InvalidParams",
+}
+
+
+class A2AApp:
+    """The HTTP application: agent card plus JSON-RPC endpoint."""
+
+    def __init__(
+        self,
+        config: AgentConfig,
+        *,
+        store: TaskStore,
+        agent_factory: AgentFactory,
+        skills: list[dict[str, Any]] | None = None,
+        streaming: bool = False,
+    ) -> None:
+        """Wire the server; nothing listens yet."""
+        self.config = config
+        self.store = store
+        self.agent_factory = agent_factory
+        self.skills = skills or []
+        self.streaming = streaming
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
+
+    # ------------------------------------------------------------------ Karte
+
+    def card(self) -> dict[str, Any]:
+        """Build the agent card (R45)."""
+        return {
+            "name": self.config.a2a_host or "skillagent",
+            "description": "Kleiner Agent über jeden OpenAI-kompatiblen Endpunkt.",
+            "version": "0.1.0",
+            "supportedInterfaces": [
+                {
+                    "url": f"http://{self.config.a2a_host}:{self.config.a2a_port}"
+                    f"{self.config.a2a_rpc_path}",
+                    "protocolBinding": "JSONRPC",
+                    "protocolVersion": A2A_VERSION,
+                }
+            ],
+            "capabilities": {
+                "streaming": self.streaming,
+                "pushNotifications": False,
+            },
+            "defaultInputModes": ["text/plain"],
+            "defaultOutputModes": ["text/plain"],
+            "skills": self.skills,
+        }
+
+    def app(self) -> Starlette:
+        """Build the ASGI application."""
+        return Starlette(
+            routes=[
+                Route("/.well-known/agent-card.json", self._card, methods=["GET"]),
+                Route(self.config.a2a_rpc_path, self._rpc, methods=["POST"]),
+            ]
+        )
+
+    # ------------------------------------------------------------------ HTTP
+
+    async def _card(self, request: Request) -> Response:
+        """Serve the agent card."""
+        return JSONResponse(self.card())
+
+    async def _rpc(self, request: Request) -> Response:
+        """One JSON-RPC call (R46–R52, R60, R64, R76)."""
+        roh = await request.body()
+        if len(roh) > self.config.a2a_max_body_bytes:
+            return JSONResponse(
+                {"error": f"Anfragerumpf größer als {self.config.a2a_max_body_bytes} Bytes"},
+                status_code=413,
+            )
+        if self.config.a2a_token and not _token_ok(request, self.config.a2a_token):
+            return JSONResponse({"error": "fehlende oder falsche Anmeldung"}, status_code=401)
+
+        try:
+            body = json.loads(roh or b"{}")
+        except json.JSONDecodeError:
+            return _error(None, -32600, "Rumpf ist kein JSON")
+        if not isinstance(body, dict):
+            return _error(None, -32600, "Rumpf ist kein JSON-Objekt")
+
+        version = request.headers.get("a2a-version", "")
+        if version not in SUPPORTED_VERSIONS:
+            gefunden = version or "0.3 (keine Kopfzeile)"
+            return _error(
+                body.get("id"),
+                -32009,
+                f"A2A-Version {gefunden} wird nicht unterstützt; "
+                f"dieser Server spricht {A2A_VERSION}.",
+            )
+
+        method = str(body.get("method") or "")
+        params = body.get("params") or {}
+        kennung = body.get("id")
+        if not isinstance(params, dict):
+            return _error(kennung, -32602, "params muss ein Objekt sein")
+
+        handler = {
+            "SendMessage": self._send_message,
+            "GetTask": self._get_task,
+            "ListTasks": self._list_tasks,
+            "CancelTask": self._cancel_task,
+            "GetExtendedAgentCard": self._extended_card,
+        }.get(method)
+        if handler is None:
+            return _error(kennung, -32601, f"Methode nicht unterstützt: {method}")
+        try:
+            result = handler(params)
+        except A2AError as exc:
+            return _error(kennung, exc.code, exc.message)
+        return JSONResponse({"jsonrpc": "2.0", "id": kennung, "result": result})
+
+    # ------------------------------------------------------------------ Methoden
+
+    def _send_message(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Run the agent for one message (R46, R49, R51, R60, R62)."""
+        nachricht = params.get("message")
+        if not isinstance(nachricht, dict):
+            raise A2AError(-32602, "message fehlt")
+        text = _message_text(nachricht)
+        if not text:
+            raise A2AError(-32602, "message enthält keinen Text")
+        task_id = nachricht.get("taskId") or params.get("taskId")
+        context_id = str(nachricht.get("contextId") or "")
+
+        if task_id:
+            try:
+                vorhanden = self.store.get(str(task_id))
+            except KeyError as exc:
+                raise A2AError(-32001, f"Task {task_id} ist unbekannt") from exc
+            if context_id and context_id != vorhanden.context_id:
+                raise A2AError(
+                    -32602,
+                    f"contextId {context_id!r} widerspricht der Aufgabe {task_id} "
+                    f"(contextId {vorhanden.context_id!r})",
+                )
+            if vorhanden.state in TERMINAL_STATES:
+                raise A2AError(
+                    -32004,
+                    f"Aufgabe {task_id} ist im Endzustand {vorhanden.state} und nimmt keine "
+                    f"Nachricht mehr an",
+                )
+            context_id = vorhanden.context_id
+        if not context_id:
+            context_id = str(_uuid())
+
+        with self._lock(context_id):
+            aufgabe = self.store.create(context_id, nachricht)
+            if task_id:
+                aufgabe.id = str(task_id)
+                self.store._tasks[aufgabe.id] = aufgabe  # noqa: SLF001 - same module family
+            try:
+                antwort = self.agent_factory(context_id).ask(text)
+                fertig = self.store.complete(aufgabe.id, str(getattr(antwort, "text", antwort)))
+            except Exception as exc:  # noqa: BLE001 - the peer must see a failed task
+                self.store.fail(aufgabe.id, f"{type(exc).__name__}: {exc}")
+                raise A2AError(-32603, f"Agent ist gescheitert: {exc}") from exc
+        return {"task": fertig.to_json()}
+
+    def _get_task(self, params: dict[str, Any]) -> dict[str, Any]:
+        """`GetTask` (R48)."""
+        task_id = str(params.get("id") or "")
+        try:
+            aufgabe = self.store.get(task_id)
+        except KeyError as exc:
+            raise A2AError(-32001, f"Task {task_id} ist unbekannt") from exc
+        daten = aufgabe.to_json()
+        laenge = params.get("historyLength")
+        if isinstance(laenge, int) and laenge >= 0:
+            daten["history"] = daten["history"][-laenge:] if laenge else []
+        return {"task": daten}
+
+    def _list_tasks(self, params: dict[str, Any]) -> dict[str, Any]:
+        """`ListTasks` (R50)."""
+        page_size = params.get("pageSize")
+        try:
+            groesse = 50 if page_size is None else int(page_size)
+        except (TypeError, ValueError) as exc:
+            raise A2AError(-32602, f"pageSize {page_size!r} ist keine Zahl") from exc
+        page_size_out = max(1, min(100, groesse))
+        token = str(params.get("pageToken") or "")
+        try:
+            seite, naechste = self.store.list_tasks(page_size=page_size_out, page_token=token)
+        except KeyError as exc:
+            raise A2AError(-32602, f"pageToken {token!r} ist unbekannt") from exc
+        return {
+            "tasks": [t.to_json() for t in seite],
+            "nextPageToken": naechste,
+            "pageSize": page_size_out,
+            "totalSize": self.store.total(),
+        }
+
+    def _cancel_task(self, params: dict[str, Any]) -> dict[str, Any]:
+        """`CancelTask` (R48)."""
+        task_id = str(params.get("id") or "")
+        try:
+            aufgabe = self.store.get(task_id)
+        except KeyError as exc:
+            raise A2AError(-32001, f"Task {task_id} ist unbekannt") from exc
+        if aufgabe.state in TERMINAL_STATES:
+            raise A2AError(
+                -32002,
+                f"Aufgabe {task_id} ist im Endzustand {aufgabe.state} und nicht abbrechbar",
+            )
+        return {"task": self.store.cancel(task_id).to_json()}
+
+    def _extended_card(self, params: dict[str, Any]) -> dict[str, Any]:
+        """`GetExtendedAgentCard` is not implemented (NZ7, R76)."""
+        raise A2AError(-32004, "GetExtendedAgentCard wird nicht angeboten; die Card ist öffentlich")
+
+    # ------------------------------------------------------------------ Sperren
+
+    def _lock(self, context_id: str) -> threading.Lock:
+        """One lock per context so the same session runs one message at a time (R62)."""
+        with self._locks_guard:
+            return self._locks.setdefault(context_id, threading.Lock())
+
+
+class A2AError(Exception):
+    """A JSON-RPC error with the A2A code (Q4)."""
+
+    def __init__(self, code: int, message: str) -> None:
+        """Keep code and message."""
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _uuid() -> str:
+    """Return a new identifier."""
+    import uuid
+
+    return str(uuid.uuid4())
+
+
+def _token_ok(request: Request, token: str) -> bool:
+    """Check the bearer token (R52)."""
+    kopf = request.headers.get("authorization", "")
+    return kopf.strip() == f"Bearer {token}"
+
+
+def _message_text(message: dict[str, Any]) -> str:
+    """Join the text parts of an incoming message."""
+    teile = [
+        str(teil.get("text", ""))
+        for teil in (message.get("parts") or [])
+        if isinstance(teil, dict) and "text" in teil
+    ]
+    return "\n".join(t for t in teile if t).strip()
+
+
+def _error(kennung: Any, code: int, message: str) -> JSONResponse:
+    """Build a JSON-RPC error answer."""
+    return JSONResponse(
+        {
+            "jsonrpc": "2.0",
+            "id": kennung,
+            "error": {"code": code, "message": message, "data": ERRORS.get(code, "")},
+        }
+    )

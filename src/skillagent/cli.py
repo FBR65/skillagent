@@ -8,6 +8,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from skillagent.a2a_client import a2a_tool
+from skillagent.a2a_server import A2AApp
+from skillagent.a2a_tasks import TaskStore
 from skillagent.builtin import memory_tools, notes_tools
 from skillagent.config import AgentConfig, ConfigError, load_config
 from skillagent.llm import ChatClient
@@ -46,7 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         description="Kleiner Agent über jeden OpenAI-kompatiblen Endpunkt.",
         add_help=True,
     )
-    parser.add_argument("befehl", nargs="?", choices=["chat", "tools", "skills"])
+    parser.add_argument("befehl", nargs="?", choices=["chat", "tools", "skills", "serve"])
     parser.add_argument("unterbefehl", nargs="?", choices=["list", "sync"])
     parser.add_argument("ziel", nargs="?", help="URL für skills sync.")
     parser.add_argument("--once", metavar="FRAGE", help="Eine Frage beantworten und beenden.")
@@ -92,6 +95,7 @@ def build_agent(config: AgentConfig, session: str) -> Agent:
     library = SkillLibrary(config.skills_dir)
     library.load()
     registry.add_all(skills_tools(library))
+    registry.register(a2a_tool(config.a2a_peers))
     clients, mcp_warnings = start_servers(
         [McpServerConfig(**eintrag) for eintrag in config.mcp_servers]
     )
@@ -172,11 +176,45 @@ def _skills_command(args: dict[str, Any], config: AgentConfig) -> int:
     return 2
 
 
+def _serve(config: AgentConfig, *, runner: Any | None = None) -> int:
+    """Run the A2A server with the real agent (needed for R45–R66 in production)."""
+    store = TaskStore(config.memory_dir)
+    library = SkillLibrary(config.skills_dir)
+    library.load()
+    skills = [
+        {
+            "id": skill.name,
+            "name": skill.name,
+            "description": skill.description,
+            "tags": skill.tags,
+        }
+        for skill in (library.get(name) for name in library.names())
+    ]
+    app = A2AApp(
+        config,
+        store=store,
+        agent_factory=lambda context_id: build_agent(config, context_id),
+        skills=skills,
+    ).app()
+    print(f"A2A-Server: http://{config.a2a_host}:{config.a2a_port}{config.a2a_rpc_path}")
+    print(f"Agent-Card: http://{config.a2a_host}:{config.a2a_port}/.well-known/agent-card.json")
+    laufen = runner or _uvicorn_run
+    laufen(app, config.a2a_host, config.a2a_port)
+    return 0
+
+
+def _uvicorn_run(app: Any, host: str, port: int) -> None:
+    """Start uvicorn (separate function so tests can replace it)."""
+    import uvicorn
+
+    uvicorn.run(app, host=host, port=port, log_level="info")
+
+
 def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
     """Entry point."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
 
-    if args["befehl"] in {"skills", "tools"}:
+    if args["befehl"] in {"skills", "tools", "serve"}:
         try:
             config = _config_from(args)
         except ConfigError as exc:
@@ -184,6 +222,8 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
             return 1
         if args["befehl"] == "tools":
             return _tools_list(config)
+        if args["befehl"] == "serve":
+            return _serve(config)
         return _skills_command(args, config)
 
     if agent is None:

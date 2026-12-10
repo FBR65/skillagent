@@ -239,7 +239,18 @@ def load_config(
             )
         values["api_key"] = aus_profil
 
+    _check_a2a_host(str(values["a2a_host"]), str(values["a2a_token"]))
     return _build(values)
+
+
+def _check_a2a_host(host: str, token: str) -> None:
+    """Require a token for a non-local bind (R65)."""
+    lokal = host in {"127.0.0.1", "localhost", "::1"}
+    if not lokal and not token:
+        raise ConfigError(
+            f"a2a.host {host!r} ist nicht lokal. Setze SKILLAGENT_A2A_TOKEN, "
+            f"sonst wäre der Dienst ohne Anmeldung erreichbar."
+        )
 
 
 def _build(values: dict[str, Any]) -> AgentConfig:

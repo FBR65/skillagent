@@ -85,6 +85,7 @@ def test_build_agent_wires_tools_and_prompt(config: AgentConfig) -> None:
         "memory_write",
         "skill_list",
         "skill_load",
+        "a2a_send",
     ]
     prompt = agent.system_prompt()
     assert prompt.startswith("Du bist ein kleiner Agent")

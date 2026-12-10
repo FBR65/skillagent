@@ -1,0 +1,8 @@
+# RED — ST4
+date: 2026-12-10
+command: uv run pytest tests/test_a2a.py
+state: a2a_tasks/a2a_server/a2a_client sind Stummel
+purpose: Beleg fuer RED vor der Implementierung
+result:
+FAILED tests/test_a2a.py::test_r49_same_context_shares_the_session - NotImple...
+16 failed, 1 skipped in 0.19s
