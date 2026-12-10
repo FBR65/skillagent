@@ -1,8 +1,9 @@
 # SPEC — skillagent
 
-Status: Vorschlag — nicht freigegeben. Kein Code geschrieben.
+Status: Revision 9 — ST1–ST6 und Stufe G sind gebaut, gepusht und belegt (`evidence/`); offen ist
+die Freigabe von ST7 (optionale HTTP-API, §4.4, §6.13). Für ST7 ist kein Code geschrieben.
 Datum: 2026-12-10
-Revision: 7 (Fassade `/v1/chat/completions` zusätzlich, JWT statt gemeinsamem Token: R84–R86, E9, E10)
+Revision: 9 (Fresh-Eyes-Runde 2 eingearbeitet: 1 Blocker, 3 Major, 4 Nit; R91–R94 neu)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -31,21 +32,36 @@ aber genau die Mechanik, um die es hier geht.
 Erfolgsmaßstab ist R58: eine echte Frage an ein Notizverzeichnis wird über
 `list_notes` → `read_note` beantwortet, nachvollziehbar im Werkzeugprotokoll.
 
+Nutzen der HTTP-Schnittstelle (§4.4, Stufe ST7): ein Programm, ein Skript oder eine Automation
+kann den Agenten aufrufen, ohne die CLI zu bedienen oder das A2A-Wire-Format zu sprechen — mit
+derselben Sitzung, demselben Wiki und derselben Werkzeugliste wie auf der Kommandozeile. Und
+ein fremdes Werkzeug, das nur `/chat/completions` kennt, kann diesen Agenten als Modell
+einsetzen.
+
+Zwei Erfolgsmaßstäbe der Stufe, beide in der EVIDENCE:
+
+1. Eigene Sicht: ein Skript stellt zwei Fragen über `POST /chat` in derselben Sitzung, und die
+   zweite Antwort verwertet die erste (Vorgeschichte, R22), belegt im Transkript (R78).
+2. Fassade: das offizielle Python-SDK `openai` ruft `client.chat.completions.create(...)` mit
+   `base_url=http://127.0.0.1:<port>/v1` gegen den laufenden Dienst und bekommt eine Antwort
+   (R93, R94). Das SDK ist Prüfwerkzeug, keine Laufzeitabhängigkeit (§12.3). Damit ist „ohne
+   Umbau" belegt und nicht behauptet.
+
 ## 2. Nicht-Ziele
 
 | ID | Nicht-Ziel | Grund |
 |---|---|---|
 | NZ1 | Kein Agenten-Framework (LangChain, CrewAI, LlamaIndex, OpenAI Assistants) | Der Auftrag lautet „ähnlich dem PDF"; ein Framework verdeckt die Mechanik |
-| NZ2 | Keine Weboberfläche | Nicht beauftragt. Schnittstellen sind CLI, HTTP-API (§4.4), MCP und A2A |
+| NZ2 | Keine eigene Weboberfläche | Nicht beauftragt. Schnittstellen sind CLI, HTTP-API (§4.4), MCP und A2A. Die von FastAPI erzeugte OpenAPI-Seite `/docs` ist Dokumentation der Schnittstelle, keine Anwendung; sie liegt hinter demselben JWT wie `POST /chat` (R81) |
 | NZ3 | Keine Vektordatenbank und keine Embeddings | Durch E3 entschieden: das Gedächtnis ist ein Markdown-Wiki |
 | NZ4 | Kein A2A-Push (Webhooks) | Nicht beauftragt; die Card meldet `pushNotifications:false` |
 | NZ5 | Keine Änderung an der skiLL.Md-Bibliothek | Fremdes Repository, nur lesend genutzt |
 | NZ6 | Kein TLS im Prozess | Dienst lauscht auf `127.0.0.1`; TLS gehört vor den Dienst (RIS11) |
 | NZ7 | `GetExtendedAgentCard` wird nicht implementiert | Die Card ist statisch und vollständig öffentlich; die Methode aus Q4 wird nicht gebraucht. Ein Aufruf antwortet `-32004` (R76) |
-| NZ8 | Keine Streaming-Antwort über die Fassade (`stream: true`) | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (bekannte Grenze, README); ein SSE-Strom müsste eine Zwischenform erfinden. `stream: true` → 422 mit deutschem Hinweis |
+| NZ8 | Keine Streaming-Antwort über die Fassade (`stream: true`) | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (bekannte Grenze, README); ein SSE-Strom müsste eine Zwischenform erfinden. `stream: true` → 422 mit deutschem Hinweis im OpenAI-Fehlerformat (R94). `GET /v1/models` wird angeboten, `POST /v1/completions` und `POST /v1/embeddings` nicht (R93) |
 | NZ9 | Keine Benutzerverwaltung (Registrierung, Rollen, Rechte je Werkzeug) | Frank hat JWT gewählt (E10): geprüft werden Signatur, Ablauf und `sub`. Wer Rechte je Benutzer braucht, betreibt das vor dem Dienst |
-| NZ10 | Keine Änderung am Verhalten der bestehenden Wege durch `--http` | `serve` ohne den Schalter muss sich unverändert verhalten; die HTTP-API ist ein Zusatz, kein Umbau (R77, R82) |
-| NZ11 | Die Fassade führt keine Werkzeuge des Aufrufers aus | Ein `tools`-Feld in der Anfrage wird abgelehnt (R85). Fremde Werkzeugschemata auszuführen hieße, beliebigen Code aus dem Rumpf gegen den Agenten zu richten (N3) |
+| NZ10 | Keine Änderung am Verhalten der bestehenden Wege durch `--http` | `serve` ohne den Schalter muss sich unverändert verhalten; die HTTP-API ist ein Zusatz, kein Umbau (R77, R82). „Unverändert" heißt **strukturgleich nach Entfernen flüchtiger Felder** (`id`, `contextId`, `statusTimestamp`, `artifactId`), nicht byte-gleich: diese Felder entstehen bei jedem Aufruf neu |
+| NZ11 | **Vorschlag, nicht bestätigt:** Die Fassade führt keine Werkzeuge des Aufrufers aus | Ein `tools`-Feld in der Anfrage wird abgelehnt (R85). Fremde Werkzeugschemata auszuführen hieße, beliebigen Code aus dem Rumpf gegen den Agenten zu richten (N3). Ob die Fassade stattdessen Werkzeugaufrufe durchreichen soll, ist offen (§10.2) |
 
 ## 3. Quellen
 
@@ -161,6 +177,7 @@ ToolRequest = dataclass(name: str, args: dict, wirkung: str)
 | CLI | fragt auf stdin: „Werkzeug X will Y. Ausführen? [j/N]" | `j` führt aus, alles andere lehnt ab |
 | MCP-Server | kein `ApprovalFn` | `wartet_freigabe`, keine Wirkung (R59) |
 | A2A-Server | kein `ApprovalFn` | `wartet_freigabe`, Aufgabe endet mit diesem Text (R60) |
+| HTTP-API | kein `ApprovalFn` | `wartet_freigabe` als `stop_reason` der Antwort, Werkzeug mit `ok:false` in der Spur, keine Wirkung (R80) |
 | Bibliothek | Aufrufer übergibt `ApprovalFn` | ohne Angabe `wartet_freigabe` |
 
 Freigabepflichtig sind genau zwei Werkzeuge: `write_note` und `memory_write`. Alle anderen
@@ -178,18 +195,25 @@ Projekt, die FastAPI importiert; der Import steht in `try/except ImportError` (R
 ```
 skillagent serve            → Starlette: A2A (Card, /rpc, SSE)
 skillagent serve --http     → FastAPI auf demselben Host und Port:
-                              /chat, /health, /docs, /openapi.json
+                              /chat, /v1/chat/completions, /v1/models,
+                              /health, /docs, /openapi.json
                               alle übrigen Pfade → bestehende A2A-App
 ```
+
+`--http` und `--mcp` schließen einander aus: `--mcp` startet den MCP-Server **statt** des
+A2A-Servers (§6.8, R42), `--http` baut auf dem A2A-Server auf. Beide zusammen → `ConfigError`
+mit deutschem Text, statt `/mcp` still in die Weiterleitung fallen zu lassen (R91).
 
 | Punkt | Entscheidung | Begründung |
 |---|---|---|
 | Form | JSON: `POST /chat`, `GET /health` (E8) und `POST /v1/chat/completions` (E9) | Frank: „beides" — Agent nutzen und Agent als Modell anbieten |
 | Prozess | derselbe Prozess, derselbe Port wie A2A | Ein Zustand, eine Adresse; ein zweiter Dienst müsste Sitzung und Wiki teilen (ALT11) |
 | Weiterleitung | FastAPI reicht unbekannte Pfade an die A2A-App weiter | `/rpc` und die Card bleiben erreichbar, ohne zweiten Port (RIS16) |
-| Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, HS256, geprüft werden Signatur, `exp` und `sub` (E10) | Frank: „JWT". Ein gemeinsames Token sagt nicht, wer anfragt; ein JWT trägt `sub` und `exp` und ist ohne Sitzungsspeicher prüfbar |
-| Schreiben | kein Freigabeweg; HTTP 409 mit `wartet_freigabe` | N4/N13; im Serverbetrieb nicht nachholbar (RIS9) |
-| Zustand je Anfrage | ein `Agent` je `sitzung`, Sperre je Sitzung | Wie R62; zwei Anfragen derselben Sitzung laufen nacheinander (R83) |
+| Anmeldung | JWT im Kopf `Authorization: Bearer <token>`, geprüft werden Signatur, `exp` und `sub` (E10). **Verfahren HS256 mit gemeinsamem Geheimnis: Vorschlag, nicht bestätigt** (§10.2). **JWT gilt nur für die Pfade, die FastAPI selbst bedient**: `/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`. Die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) behalten ihre eigene Anmeldung: `a2a.token`, wenn gesetzt, sonst offen — genau wie ohne `--http` | JWT ist Franks Wahl. Die Trennung der Pfade ist nötig, weil die Card öffentlich ermittelbar bleiben muss (R45, R66a) und zwei Anmeldewege auf einem Pfad sich widersprechen (NZ10, RIS16) |
+| Herkunft | `Host`-Kopfzeile muss zum Bindepaar passen (`127.0.0.1:<port>`, `localhost:<port>`), sonst 421 | Schutz gegen DNS-Rebinding: eine fremde Domain, die auf 127.0.0.1 zeigt, schickt ihren eigenen `Host` mit (R88) |
+| Schreiben | kein Freigabeweg; Antwort 200 mit `stop_reason: "wartet_freigabe"` und dem Werkzeug in der Spur | **Gleiche Semantik wie A2A** (R60): das Werkzeug liefert `is_error=True`, die Schleife läuft weiter, das Modell kann die fehlende Freigabe erklären. N4 bleibt: keine Wirkung |
+| Zustand je Anfrage | ein `Agent` je Sitzung, eine Sperre je Sitzung, **prozessweit eine Sperrtabelle für A2A und HTTP** | Wie R62. A2A nutzt `contextId`, HTTP den Namen aus dem Rumpf; beide enden in `sessions/<name>.jsonl`, also müssen beide dieselbe Sperre nehmen (R90) |
+| Lauf | der blockierende Agentenlauf läuft in einem Arbeitsfaden (`asyncio.to_thread`), höchstens `api.max_concurrent_runs` gleichzeitig; weitere Anfragen warten | Sonst blockiert ein langer `/chat`-Aufruf `/health` und die A2A-Ströme, weil die Schleife `httpx` synchron nutzt (R89, RIS16) |
 
 Zwei Sichten auf denselben Agenten:
 
@@ -213,6 +237,17 @@ POST /chat
 
 `schritte` ist die Zahl der Modellaufrufe; `werkzeuge` kommt aus dem Werkzeugprotokoll der
 Sitzung. Fehlt `sitzung`, vergibt der Server einen Namen und nennt ihn im Ergebnis.
+
+Der Sitzungsname ist ein **Dateiname** (`sessions/<name>.jsonl`, R22). Deshalb:
+
+| Regel | Verhalten |
+|---|---|
+| Zeichen | der Name wird auf `a-zA-Z0-9._-` abgebildet; jedes andere Zeichen wird zu `_` (bestehende Umsetzung in `memory.py`) |
+| Trennzeichen | `POST /chat` und die Fassade weisen einen Namen mit `/`, `\` oder `..` mit 422 und deutschem Text ab, bevor eine Datei entsteht (R87) |
+| Bindung an den Aufrufer | der Dateiname lautet `http-<sub>-<name>`; `<sub>` kommt aus dem geprüften JWT und wird nach derselben Zeichenregel abgebildet. Zwei Token-Inhaber mit gleichem `sitzung`-Wert schreiben damit **nicht** in dieselbe Datei (R92) |
+| Länge | der **fertige Dateiname** (mit Präfix und `sub`) höchstens 64 Zeichen; gekürzt wird der freie Teil, nicht das Präfix |
+| leer | nach der Abbildung leer → `default` |
+| Trennung der Wege | HTTP-Sitzungen tragen das Präfix `http-`, A2A-Sitzungen den `contextId`, damit sie nicht in den Verlauf einer A2A-Aufgabe schreiben (R90) |
 
 Fassade, Anfrage- und Antwortform nach Q6:
 
@@ -240,8 +275,9 @@ Festlegungen, die nicht in Q6 stehen und deshalb hier entschieden sind:
 | `max_tokens`, `temperature`, `n`, `stop` | werden angenommen und **ignoriert**; es gelten `max_tokens` und `temperature` aus §5. Die Antwort meldet in `usage` Nullen, weil dieser Agent keine Token zählt |
 | Werkzeugspur | nicht Teil der Antwort; sie steht im Werkzeugprotokoll der Sitzung (R20) |
 
-Ein Aufruf, der ein schreibendes Werkzeug verlangt, liefert 409 mit `wartet_freigabe` —
-derselbe Weg wie bei `/chat` (R80), damit kein fremdes Werkzeug einen Schreibweg erbt.
+Ein Aufruf, der ein schreibendes Werkzeug verlangt, endet mit 200, `stop_reason: "wartet_freigabe"`
+und einem Eintrag `{"name": "<werkzeug>", "ok": false, ...}` in `werkzeuge` — dieselbe Semantik
+wie bei A2A (R60) und wie bei `POST /chat` (R80). Geschrieben wird nichts (N4).
 
 ## 5. Konfiguration
 
@@ -269,7 +305,8 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `a2a.peers` | — | `[]` | erlaubte Partner-URLs für `a2a_send` (R74); leer erlaubt nur `127.0.0.1`/`localhost` |
 | `api.jwt_secret` | `SKILLAGENT_API_JWT_SECRET` | leer | Schlüssel für HS256; leer und `--http` → `ConfigError` (R81) |
 | `api.jwt_subjects` | — | `[]` | erlaubte `sub`-Werte; leer erlaubt jedes gültige JWT, ein Eintrag nur diese (R84) |
-| `api.jwt_ttl_s` | — | `3600` | Gültigkeitsdauer, die `skillagent token` vergibt (R86) |
+| `api.jwt_ttl_s` | — | `3600` | Gültigkeitsdauer in Sekunden, die `skillagent token` ohne `--ttl` verwendet; `--ttl <sekunden>` schlägt diesen Wert (R86) |
+| `api.max_concurrent_runs` | — | `4` | gleichzeitige Agentenläufe an der HTTP-API (R89) |
 | `api.max_body_bytes` | — | `1048576` | Grenze des Anfragerumpfs an `POST /chat` und die Fassade |
 
 ### 5.1 Profile (E5, gemessen am 2026-12-10)
@@ -277,7 +314,7 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | Profil | `base_url` | `model` | Schlüsselquelle | Kontext | Werkzeugaufruf gemessen |
 |---|---|---|---|---|---|
 | `local` | `http://127.0.0.1:8080/v1` | `Nemotron-3.5-Bolt-E4B` | keiner (leer erlaubt) | 65536 | ja, 5,6 s, `finish_reason: tool_calls` |
-| `cloud` | `https://ollama.com/v1` | `deepseek-v4.1-flash:1017` | `OLLAMA_API_KEY`, überschreibbar durch `OPENAI_API_KEY` | Anbieter | nicht geprüft (erst im Echtlauf) |
+| `cloud` | `https://ollama.com/v1` | `deepseek-v4.1-flash:1017` | `OLLAMA_API_KEY`, überschreibbar durch `OPENAI_API_KEY` | Anbieter | ja, gemessen 2026-12-10 im Echtlauf: `finish_reason: stop`, Werkzeugfolge `list_notes` → `memory_search` → `read_note` (`evidence/ST-G.md`) |
 
 Beide Wege werden gebaut (R69); `local` ist die Vorgabe, weil ohne Kosten und ohne Netz.
 Messwerte des Checks: `qwen2.5-7b-instruct` ruft Werkzeuge nativ auf, hat aber nur 8192 Kontext
@@ -383,6 +420,23 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 
 ### 6.9 A2A-Server
 
+Codes der JSON-RPC-Schicht (aus Q4, im Server als Tabelle geführt):
+
+| Code | Bedeutung | Auslöser |
+|---|---|---|
+| `-32600` | ungültige Anfrage | kein JSON-RPC-Objekt, falsche `jsonrpc`-Version |
+| `-32601` | Methode unbekannt | Name nicht in der Methodenliste |
+| `-32602` | Parameter ungültig | `params` kein Objekt, `message` fehlt oder ohne Text |
+| `-32001` | Aufgabe unbekannt | `GetTask`/`CancelTask`/`SubscribeToTask` auf unbekannte ID |
+| `-32002` | Aufgabe nicht abbrechbar | `CancelTask` auf Endzustand |
+| `-32004` | Vorgang nicht unterstützt | `GetExtendedAgentCard` (NZ7, R76), `SubscribeToTask` auf Endzustand (R71), Streaming ohne `streaming: true` |
+| `-32009` | Protokollversion nicht unterstützt | `A2A-Version` fehlt oder ist nicht `1.0` (R47) |
+| `-32020` | Kopfzeile widerspricht dem Rumpf | nur MCP (R44), nicht A2A |
+
+`-32004` trägt zwei Ursachen, weil Q4 nur „Vorgang nicht unterstützt" vergibt; unterschieden
+werden sie durch `message` („…wird nicht angeboten" gegen „…ist im Endzustand …"). Der Text ist
+Teil der Prüfung in R71 und R76.
+
 | ID | Prüfung | Stufe |
 |---|---|---|
 | R45 | `GET /.well-known/agent-card.json` liefert `name`, `description`, `version`, `supportedInterfaces[{url, protocolBinding:"JSONRPC", protocolVersion:"1.0"}]`, `capabilities{streaming:true nach ST6, sonst false, pushNotifications:false}`, `defaultInputModes:["text/plain"]`, `defaultOutputModes:["text/plain"]`, `skills[]` aus dem Skill-Korpus (`id`, `name`, `description`, `tags`) | ST4 |
@@ -427,20 +481,28 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | R58 | Echtlauf mit `examples/notes` und der Frage „Wann startet der Kurs?" wird über `list_notes` → `read_note` → Prosa-Antwort beantwortet; Reihenfolge in `tools.log`, Transkript in der EVIDENCE | G |
 | R69 | `--profile local` und `--profile cloud` starten mit den Werten aus §5.1; beide laufen R58 durch, die Ergebnisse stehen getrennt in der EVIDENCE | G |
 
-### 6.13 HTTP-API (Stufe 7, optional, durch E8 beauftragt)
+### 6.13 HTTP-API (Stufe 7, optional, durch E8, E9 und E10 beauftragt)
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| R77 | `skillagent serve --http` startet FastAPI auf `a2a.host:a2a.port`; `GET /health` antwortet 200 mit `{"status":"ok","modell":…,"werkzeuge":<Anzahl>}`; `/docs` und `/openapi.json` sind erreichbar; die A2A-Pfade `/rpc` und `/.well-known/agent-card.json` antworten auf demselben Port unverändert (Test vergleicht Card und eine `SendMessage`-Antwort mit und ohne `--http`) | ST7 |
+| R77 | `skillagent serve --http` startet FastAPI auf `a2a.host:a2a.port`; `GET /health` antwortet 200 ohne Token mit `{"status":"ok","modell":…,"werkzeuge":<Anzahl>}`; `/docs` und `/openapi.json` sind mit Token erreichbar (R81); die A2A-Pfade `/rpc` und `/.well-known/agent-card.json` antworten auf demselben Port unverändert — verglichen **strukturgleich nach Entfernen von `id`, `contextId`, `statusTimestamp`, `artifactId`** (NZ10) | ST7 |
 | R78 | `POST /chat` mit `{"frage":"…","sitzung":"…"}` antwortet 200 mit `{"antwort","schritte","stop_reason","sitzung","werkzeuge":[{"name","ok","ms"}]}`; fehlt `sitzung`, vergibt der Server einen Namen und nennt ihn im Ergebnis; `schritte` ist die Zahl der Modellaufrufe | ST7 |
 | R79 | Leere oder nur aus Leerzeichen bestehende `frage` → 422 mit deutschem Text; ein unbekanntes Feld im Rumpf → 422 (keine stillen Zusatzfelder); Rumpf über `api.max_body_bytes` → 413 | ST7 |
-| R80 | Verlangt der Lauf ein schreibendes Werkzeug, endet die Antwort mit 409 `{"fehler":"wartet_freigabe","werkzeug":"<name>"}`; die Datei entsteht nicht, das Wiki bleibt unverändert (N4, wie R59/R60) | ST7 |
-| R81 | `api.jwt_secret` leer und `--http` → `ConfigError` beim Start mit Hinweis auf `SKILLAGENT_API_JWT_SECRET`; gesetzt: fehlender, abgelaufener oder falsch signierter `Bearer`-Token → 401, Text nennt weder Token noch Schlüssel; `alg: none` und ein fremder Algorithmus werden abgelehnt (kein Rückschluss auf den Algorithmus aus dem Kopf) | ST7 |
+| R80 | Verlangt der Lauf ein schreibendes Werkzeug, antwortet die API 200 mit `stop_reason:"wartet_freigabe"` und einem Eintrag `{"name":"write_note","ok":false}` in `werkzeuge`; die Datei entsteht nicht, das Wiki bleibt unverändert; das Modell läuft nach dem Fehlerergebnis weiter (R13), der Fall ist damit derselbe wie R59/R60 (N4, N13) | ST7 |
+| R81 | `api.jwt_secret` leer und `--http` → `ConfigError` beim Start mit Hinweis auf `SKILLAGENT_API_JWT_SECRET`; gesetzt: die **FastAPI-eigenen Pfade** (`/chat`, `/v1/chat/completions`, `/v1/models`, `/docs`, `/openapi.json`) verlangen einen gültigen `Bearer`-Token, fehlender, abgelaufener oder falsch signierter Token → 401 ohne Token oder Schlüssel im Text; `alg: none` und ein fremder Algorithmus werden abgelehnt (kein Rückschluss auf den Algorithmus aus dem Kopf); `GET /health` und die A2A-Pfade (`/.well-known/agent-card.json`, `/rpc`) bleiben ohne JWT erreichbar und behalten `a2a.token` als einzige Anmeldung — geprüft mit und ohne `--http` (Blocker aus Runde 2) | ST7 |
 | R82 | `--http` ohne installiertes `fastapi` → Exitcode 1 mit deutschem Hinweis „FastAPI ist nicht installiert: uv sync --extra http"; alle anderen Befehle (`--once`, `tools`, `serve` ohne `--http`) laufen ohne FastAPI, und `import skillagent` lädt es nicht | ST7 |
 | R83 | Zwei gleichzeitige `POST /chat` mit gleicher `sitzung` laufen nacheinander (eine Sitzung, keine Vermischung); verschiedene Sitzungen laufen parallel und vermischen kein Gedächtnis (wie R62) | ST7 |
 | R84 | `POST /v1/chat/completions` mit `messages` ([{"role":"user","content":"…"}]) antwortet 200 in der Form aus §4.4 (`id`, `object:"chat.completion"`, `created`, `model:"skillagent"`, `choices[0].message.content`, `finish_reason`, `usage` mit Nullen); die Sitzung ist `user` aus dem Rumpf, sonst `sub` aus dem JWT (Mitschnitt zeigt `sessions/<name>.jsonl`) | ST7 |
-| R85 | Fassade mit `tools`, `tool_choice` oder `functions` im Rumpf → 422 mit deutschem Hinweis, kein Agentenlauf; `stream:true` → 422; `messages` ohne `role:"user"` → 422; `max_tokens`/`temperature` im Rumpf werden angenommen und ignoriert (die Anfrage an das Modell trägt die Werte aus §5) | ST7 |
-| R86 | `skillagent token --subject alice [--ttl 60]` gibt ein HS256-JWT aus, dessen `sub` und `exp` stimmen und das die API annimmt; ohne `api.jwt_secret` → Exitcode 1 mit Hinweis; das JWT erscheint nicht im Werkzeugprotokoll; `api.jwt_subjects` nicht leer und `sub` nicht darin → 401 | ST7 |
+| R85 | **Vorschlag, nicht bestätigt (D1):** Fassade mit `tools`, `tool_choice` oder `functions` im Rumpf → 422 mit deutschem Hinweis, kein Agentenlauf; `stream:true` → 422; `messages` ohne `role:"user"` → 422; `max_tokens`/`temperature` im Rumpf werden angenommen und ignoriert (die Anfrage an das Modell trägt die Werte aus §5) | ST7 |
+| R86 | `skillagent token --subject alice [--ttl <sekunden>]` gibt ein HS256-JWT aus, dessen `sub` und `exp` stimmen und das die API annimmt; ohne `--ttl` gilt `api.jwt_ttl_s` in Sekunden, mit `--ttl` der angegebene Wert; ohne `api.jwt_secret` → Exitcode 1 mit Hinweis; das JWT erscheint nicht im Werkzeugprotokoll; `api.jwt_subjects` nicht leer und `sub` nicht darin → 401 | ST7 |
+| R87 | `POST /chat` mit `{"sitzung":"../x"}`, `{"sitzung":"a/b"}`, `{"sitzung":".."}` oder einem absoluten Pfad → 422 mit deutschem Text, **keine** Datei entsteht außerhalb von `sessions/`; ein freier Name mit 100 Zeichen wird so gekürzt, dass der **fertige Dateiname** mit Präfix und `sub` höchstens 64 Zeichen hat; ein Name aus Sonderzeichen wird abgebildet, nicht verworfen (Blocker aus Runde 1) | ST7 |
+| R88 | `Host`-Kopfzeile, die nicht zum Bindepaar passt (`evil.example` bei `127.0.0.1:8787`) → 421, kein Agentenlauf; `Host: 127.0.0.1:<port>` und `Host: localhost:<port>` werden angenommen | ST7 |
+| R89 | Während ein `POST /chat` auf das Modell wartet, antwortet `GET /health` innerhalb von 200 ms, und ein laufender A2A-Strom wird weiter bedient; mehr als `api.max_concurrent_runs` gleichzeitige Läufe warten, statt den Dienst zu blockieren | ST7 |
+| R90 | HTTP-Sitzungen tragen das Präfix `http-`, A2A-Sitzungen den `contextId`; ein HTTP-Aufruf mit `sitzung` gleich einer A2A-`contextId` schreibt **nicht** in deren Verlauf; A2A und HTTP teilen eine Sperrtabelle, sodass zwei Läufe auf derselben Sitzung nacheinander laufen (Test mit beiden Wegen) | ST7 |
+| R91 | `serve --http --mcp` → `ConfigError` mit deutschem Text, kein Serverstart; `serve --mcp` allein und `serve --http` allein laufen unverändert; `tools/list` über `/mcp` liefert ohne `--http` dieselben Namen wie vor der Änderung (Blocker-Abwehr: `/mcp` darf nicht in die Weiterleitung fallen) | ST7 |
+| R92 | Zwei verschiedene `sub` im JWT und derselbe `sitzung`-Wert ergeben **zwei** Dateien (`http-<sub1>-name`, `http-<sub2>-name`); ein `sub` sieht damit nicht den Verlauf eines anderen; `<sub>` wird nach derselben Zeichenregel abgebildet, der fertige Dateiname bleibt bei höchstens 64 Zeichen | ST7 |
+| R93 | `GET /v1/models` antwortet mit `{"object":"list","data":[{"id":"skillagent","object":"model","owned_by":"skillagent"}]}` und verlangt wie die übrigen Fassaden-Pfade einen Token; damit findet ein fremder Client das Modell ohne Handkonfiguration | ST7 |
+| R94 | Fehler auf den Fassaden-Pfaden kommen im OpenAI-Format (`{"error":{"message":…,"type":…,"code":…}}`), nicht als FastAPI-`detail`; geprüft für 401, 422 (leere Nachricht, `tools`, `stream:true`) und 413; die deutschen Texte aus `/chat` bleiben unverändert deutsch | ST7 |
 
 ## 7. Invarianten
 
@@ -448,7 +510,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 |---|---|
 | N1 | Nur OpenAI-kompatibles `/chat/completions`. Kein `anthropic`, kein Anbieter-SDK |
 | N2 | Abhängigkeiten ausschließlich aus §12.1 |
-| N3 | Werkzeugargumente, MCP-Ergebnisse und A2A-Nachrichten sind nicht vertrauenswürdig: Dateipfade auf `Path(x).name` reduziert, kein `eval`, keine Shell. Netzwerkziele erreicht der Agent nur über die Partnerliste aus R74 |
+| N3 | Werkzeugargumente, MCP-Ergebnisse, A2A-Nachrichten und **Felder aus HTTP-Rümpfen** sind nicht vertrauenswürdig: Dateipfade auf `Path(x).name` reduziert, Sitzungsnamen auf `a-zA-Z0-9._-` abgebildet und mit Präfix versehen (R87, R90), kein `eval`, keine Shell. Netzwerkziele erreicht der Agent nur über die Partnerliste aus R74 |
 | N4 | Jede schreibende oder löschende Wirkung braucht den Freigabepfad aus §4.3; ohne Freigabepfad gilt „keine Wirkung" |
 | N5 | Geheimnisse stehen nie in Protokoll, Transkript, Fehlertext oder EVIDENCE |
 | N6 | Die Agent-Card meldet keine Fähigkeit, die nicht gebaut ist |
@@ -461,6 +523,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | N13 | Die HTTP-API öffnet keinen neuen Schreibweg: ein schreibendes Werkzeug endet dort wie in jedem Serverbetrieb bei „wartet_freigabe" (R80, R84, §4.3) |
 | N14 | Die Fassade führt keine Werkzeuge des Aufrufers aus und streamt nicht; beide Punkte werden abgelehnt statt still ignoriert (R85, NZ8, NZ11) |
 | N15 | Ein JWT wird nur mit festgelegtem Algorithmus (HS256) und geprüfter Signatur angenommen; `sub` und `exp` werden geprüft (R81, R86) |
+| N16 | Ein Sitzungsname ist ein Dateiname: er wird abgebildet, gekürzt und mit einem Präfix je Weg versehen, bevor daraus ein Pfad wird (R87, R90, N3) |
 
 ## 8. Alternativen
 
@@ -504,6 +567,8 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | RIS17 | Ein fremdes Werkzeug ruft die Fassade im Kreis auf (dieser Agent als Modell, der selbst ein Modell ruft) | `max_turns` und `max_tokens` gelten je Aufruf (N9), die Fassade führt keine fremden Werkzeuge aus (N14). Ein Aufruf, der diesen Dienst selbst als `base_url` trägt, ist eine Fehlkonfiguration; er läuft in `max_turns` und endet mit `stop_reason: max_turns` — Grenze, nicht verhindert |
 | RIS18 | JWT-Fehler (abgelaufener Token, falscher Schlüssel, `alg: none`) werden zu 500 statt zu 401 | R81 prüft Signatur, `exp`, `sub` und lehnt fremde Algorithmen ab; ein fehlendes oder falsches Geheimnis ist ein `ConfigError` beim Start, nicht beim ersten Aufruf |
 | RIS19 | Die Fassade wird für beliebige Zwecke missbraucht (Prompt-Injection im Rumpf, lange Läufe) | Der Rumpf ist nach N3 Fremdtext; Werkzeuge des Aufrufers werden abgelehnt (N14); `max_turns`/`max_tokens` begrenzen den Lauf; keine Ratenbegrenzung — sie gehört vor den Dienst (RIS11) |
+| RIS20 | DNS-Rebinding: eine fremde Seite lässt den Browser `127.0.0.1:<port>/chat` aufrufen und liest die Antwort | `Host`-Prüfung gegen das Bindepaar (R88); JWT in jedem Betrieb (R81), das ein Browser ohne Kenntnis des Tokens nicht mitbringt. Grenze: ein lokales Programm, das den Token lesen kann, bleibt berechtigt |
+| RIS21 | Sitzungsname aus dem Rumpf wird zum Dateipfad | Abbildung auf `a-zA-Z0-9._-`, Kürzung auf 64, Präfix je Weg, Ablehnung von `/`, `\` und `..` mit 422 (R87, R90, N16); Test schreibt gegen `../x` und einen absoluten Pfad |
 
 ## 10. Entscheidungen
 
@@ -515,18 +580,22 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | E2 | 2026-12-10 | Zusätzlich MCP-Server bauen (Stufe 5) | §4, §6.8, §11 |
 | E3 | 2026-12-10 | Gedächtnis als verlinktes Markdown-Wiki nach Q7 statt Faktenliste, ohne Embeddings | §4.2, §6.5, NZ3, ALT6, ALT7, N11 |
 | E4 | 2026-12-10 | A2A mit Streaming (`SendStreamingMessage`, `SubscribeToTask`) in Stufe 6 | §6.11, §11, R72 |
-| E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft | §5.1, R69, RIS12 |
+| E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft (Werkzeugfolgen in §5.1 und `evidence/ST-G.md`) | §5.1, R69, RIS12 |
 | E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 |
 | E7 | 2026-12-10 | MCP-Client selbst implementiert statt SDK-Client; SDK bleibt für den Server (ST5). Grund: der SDK-Client 2.3.0 setzt die geforderten Kopfzeilen nicht (gemessen, siehe §4) | §4, ALT4, §6.7 |
 | E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 |
 | E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade in NZ8 und NZ11 | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 |
-| E10 | 2026-12-10 | Anmeldung an der HTTP-API mit **JWT** (HS256, geprüft werden Signatur, `exp`, `sub`), nicht mit einem gemeinsamen Token. Ausgabe mit `skillagent token --subject … --ttl …`; `api.jwt_subjects` schränkt die erlaubten `sub` ein | §4.4, §5, R81, R86, NZ9, N15, ALT12, ALT13, RIS18 |
+| E10 | 2026-12-10 | Anmeldung an der HTTP-API mit **JWT** (Franks Antwort „bei Nutzung der FastAPI JWT"). Offen und als Vorschlag geführt: das Verfahren HS256 mit gemeinsamem Geheimnis sowie `api.jwt_subjects` und `skillagent token` (§10.2) | §4.4, §5, R81, R86, NZ9, N15, ALT12, ALT13, RIS18 |
 
 ### 10.2 Offen
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| — | keine | Alle sechs Entscheidungen (E1–E6) sind beantwortet | Freigabe erteilen oder Änderungen je Abschnitt nennen |
+| D1 | Führt die OpenAI-Fassade fremde Werkzeuge aus (Durchreichen von `tools`)? | Vorschlag im Dokument: **nein**, `tools` → 422 (NZ11, R85). Begründung: fremde Schemata aus dem Rumpf gegen den Agenten zu richten widerspricht N3 | „D1 ja" (durchreichen, wäre eine eigene Anforderung mit Sicherheitsprüfung) oder „D1 nein" (Vorschlag übernehmen) |
+| D2 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis, `api.jwt_subjects`, `skillagent token`? | Vorschlag: **HS256**, Schlüssel aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token` (E10, R81, R86) | „D2 ja" oder „D2 nein" mit der gewünschten Alternative (z. B. RS256 mit Schlüsselpaar, JWKS eines Ausstellers) |
+| D3 | Freigabe von ST7 (R77–R94) | offen | „Freigabe ST7" oder Änderungen je Abschnitt |
+
+Stille ist keine Freigabe. D1 und D2 sind Vorschläge von mir, nicht deine Entscheidung; sie stehen im Dokument als „Vorschlag, nicht bestätigt" und sind nicht gebaut.
 
 ## 11. Stufen
 
@@ -538,10 +607,10 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST1 | Konfiguration mit Profilen, Modell-Client, Werkzeuge, Schleife, Gedächtnis (Sitzung + Wiki), Notizwerkzeuge, CLI `chat` | R01–R03, R05–R27, R55, R61, R67, R68, R75 | etwa 4 h für 31 Anforderungen |
 | ST2 | Skills (Lesen, Registry, Hinweise, Laden, Sync) | R28–R34, R56, R57 | etwa 1,5 h für 9 Anforderungen |
 | ST3 | MCP-Client (stdio und streamable-http) | R04, R35–R41 | etwa 2 h für 8 Anforderungen |
-| ST4 | A2A-Server mit Aufgabenspeicher, A2A-Client, Interop gegen den offiziellen Client | R45–R54, R60, R62–R66, R74, R76 | etwa 3,5 h für 17 Anforderungen |
+| ST4 | A2A-Server mit Aufgabenspeicher, A2A-Client, Interop gegen den offiziellen Client | R45–R54, R60, R62–R66, R74, R76 | etwa 3,5 h für 18 Anforderungen |
 | ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
-| ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade `/v1/chat/completions`, JWT-Anmeldung, Schreibsperre, FastAPI und PyJWT als Extras | R77–R86 | etwa 3,5 h für 10 Anforderungen |
+| ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Nach ST1 wird neu geschätzt (gemessene Zeit
@@ -566,7 +635,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | `httpx` | HTTP-Client für `/chat/completions` und A2A | `urllib` bietet keine bequemen Zeitlimits, Wiederholungen und Kopfzeilensteuerung |
 | `pydantic` | Validierung der A2A- und MCP-Nutzlasten | Handprüfung wäre mehr Code; kommt mit `mcp` ohnehin |
 | `pyyaml` | Frontmatter von SKILL.md und Wiki-Seiten | Kein YAML-Leser in der Standardbibliothek |
-| `mcp` (>=2.3) | MCP-2.0-Client und -Server | Eigenbau ist die teuerste Fehlerquelle (ALT4) |
+| `mcp` (>=2.3) | MCP-2.0-**Server** (ST5). Der Client ist selbst gebaut (E7) | Für die Serverseite ist der Eigenbau die teuerste Fehlerquelle: Kopfzeilenprüfung, `-32020`, Cache-Hinweise. Die Clientseite kann das SDK nicht liefern (ALT4, gemessen) |
 | `starlette` | HTTP-Rahmen für A2A-RPC, Card und SSE | Gleiche Basis wie der MCP-Transport |
 | `fastapi` (Extra `http`) | HTTP-API (§4.4): Rumpfprüfung, OpenAPI, `/docs` | **optional**: nur `serve --http` lädt es; ohne das Extra laufen alle anderen Befehle (R82). Starlette allein brächte weder Schema-Validierung noch Doku (ALT9) |
 | `pyjwt` (Extra `http`) | JWT prüfen und ausgeben (§4.4, R81, R86) | Eigenbau einer Signaturprüfung ist die klassische Fehlerquelle (Algorithmusverwechslung, `alg: none`); `pyjwt` ist die geprüfte Variante. Optional wie `fastapi` |
@@ -596,6 +665,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | `a2a` (offizieller Client, Go) | R66: Interop in beiden Richtungen | `install.sh` aus `a2aproject/a2a-cli` oder `go install`; Ausführung nur nach eigener Freigabe |
 | `a2a-serve` (`github.com/a2aproject/a2a-serve`, Apache-2.0, Go) | R66 Teil (c): fremder A2A-Partner | `go install` oder Release-Binär; optional, Teil (b) genügt ohne Netz |
 | `uvx mcp-server-time` | R41 | `uvx`, kein Systempaket |
+| `openai` (Python-SDK, Apache-2.0) | Erfolgsmaßstab der Fassade (§1.1): `client.chat.completions.create` gegen den laufenden Dienst | `uv add --dev openai`; nur Prüfwerkzeug, keine Laufzeitabhängigkeit |
 | llama-swap `:8080` | Profil `local` (R69) | vorhanden, unverändert |
 
 ## 13. GAUNTLET
@@ -611,12 +681,13 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | Interop | R66 | `a2a card get` und `a2a send` liefern Aufgabe und Artefakt |
 | Testgesundheit | `uv run pytest -p randomly` zweimal | gleiches Ergebnis |
 | Optionale Abhängigkeit | `uv run --no-extra http pytest -q` (ohne FastAPI) | gleiche Zahl grün, `--http` endet mit Exitcode 1 und Hinweis (R82) |
+| Sitzungsname | `grep -c '\*\*\*' SPEC.md` und ein Test mit `sitzung="../../x"` | 0 Maskierungsreste, 422 ohne Datei (R87) |
 | Geheimnisse | Durchsicht des Diff auf Schlüsselmuster | kein Treffer, keine echten Notizinhalte in Fixtures |
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 7) oder die gewünschten Änderungen je Abschnitt.
-2. Ob ST7 (`serve --http`, R77–R86) gebaut werden darf. ST1–ST6 und Stufe G sind gebaut und
+1. Freigabe dieses SPEC (Revision 9) oder die gewünschten Änderungen je Abschnitt.
+2. Ob ST7 (`serve --http`, R77–R94) gebaut werden darf. ST1–ST6 und Stufe G sind gebaut und
    gepusht; dieser SPEC deckt nur noch den Zusatz in §4.4 und §6.13 ab.
 
 Stille ist keine Freigabe.
@@ -632,6 +703,8 @@ Stille ist keine Freigabe.
 | 5 | 2026-12-10 | Fresh-Eyes-Runde 2 eingearbeitet (8 Befunde): Liste der freigabepflichtigen Werkzeuge (§4.3, R75), R23 mit Freigabe als Testvorbedingung, N3 gegen R53 abgegrenzt und SSRF-Risiko (RIS13, R74, `a2a.peers`), Stufenzählung ST1 auf 31 und ST4 auf 17, §10.2 auf sechs Entscheidungen, Schlüsselauflösung je Profil (§5, §5.1, R01, R02), R66 in drei reproduzierbare Teile, `a2a-serve` mit Quelle (§12.2, §12.3), RIS1-Verweis auf R12/R13, `GetExtendedAgentCard` als NZ7 mit R76 |
 | 6 | 2026-12-10 | Auftrag „zusätzlich eine optional nutzbare FastAPI" eingearbeitet: HTTP-API als §4.4 (FastAPI auf demselben Port, Weiterleitung an A2A), R77–R83 als §6.13, Stufe ST7, Schlüssel `api.token` und `api.max_body_bytes` (§5), `fastapi` als optionales Extra (§12.1), N12/N13, NZ8–NZ10, ALT9–ALT11, RIS14–RIS16, E8 |
 | 7 | 2026-12-10 | Franks Antworten eingearbeitet: **beides** (eigene Sicht und OpenAI-Fassade `/v1/chat/completions`, R84/R85, E9, NZ8/NZ11, N14, ALT10/ALT14, RIS17/RIS19) und **JWT** statt gemeinsamem Token (R81 neu, R86 Ausgabe, `api.jwt_secret`/`api.jwt_subjects`/`api.jwt_ttl_s`, `pyjwt`, E10, NZ9, N15, ALT12/ALT13, RIS18). ST7 von 7 auf 10 Anforderungen und von 2 auf 3,5 h |
+| 8 | 2026-12-10 | Fresh-Eyes-Runde 1 (1 Blocker, 11 Major, 3 Nit; `~/.hermes/reviews/skillagent/SPEC-2026-12-10-r1.md`) eingearbeitet: Sitzungsname als Dateiname (R87, N16, N3, RIS21), Statuszeile auf den Bauzustand, `cloud`-Messwert in §5.1, JWT in jedem Betrieb plus `Host`-Prüfung (R81, R88, RIS20), NZ2 präzisiert, Lauf im Arbeitsfaden (R89, `api.max_concurrent_runs`), `wartet_freigabe` einheitlich als `stop_reason` statt 409 (R80, §4.3), geschützte Pfade aufgezählt (R81), „strukturgleich" statt „byte-gleich" (NZ10, R77), Sitzungspräfix und gemeinsame Sperre (R90), Nutzen und Erfolgsmaßstab in §1.1, ST4 auf 18, §10.2 auf E1–E10, Codetabelle in §6.9. Der Befund „Maskierungsrest in R81" war ein Artefakt des Berichts, nicht des Dokuments |
+| 9 | 2026-12-10 | Fresh-Eyes-Runde 2 (1 Blocker, 3 Major, 4 Nit) eingearbeitet: JWT nur auf den FastAPI-Pfaden, A2A-Card und `/rpc` behalten `a2a.token` (R81, §4.4) — der Blocker; `--http` und `--mcp` schließen einander aus (R91); Sitzungsdatei an `sub` gebunden (R92, §4.4); Fassade mit `GET /v1/models` und OpenAI-Fehlerformat (R93, R94, NZ8); zweiter Erfolgsmaßstab mit dem `openai`-SDK (§1.1, §12.3); Routing-Block um die Fassade ergänzt; `mcp`-Begründung auf die Serverseite eingeschränkt; `--ttl` in Sekunden mit Vorrang vor `api.jwt_ttl_s`; Kürzung auf den fertigen Dateinamen bezogen. ST7 auf 18 Anforderungen und 5,5 h |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
