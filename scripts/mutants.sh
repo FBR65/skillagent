@@ -85,3 +85,25 @@ run_mutant "M17 input_required gilt als Erfolg" src/skillagent/mcp_client.py \
     '        if art == "input_required":' '        if False:'
 run_mutant "M18 Werkzeugname ohne Serverpraefix" src/skillagent/mcp_client.py \
     '    sauber = "".join(c if c.isalnum() else "_" for c in f"mcp_{server}_{remote}".lower())' '    sauber = "".join(c if c.isalnum() else "_" for c in f"{remote}".lower())'
+run_mutant "M19 A2A-Version wird nicht geprueft" src/skillagent/a2a_server.py \
+    '        if version not in SUPPORTED_VERSIONS:' '        if False:'
+run_mutant "M20 Rumpfgrenze ignoriert" src/skillagent/a2a_server.py \
+    '        if len(roh) > self.config.a2a_max_body_bytes:' '        if False:'
+run_mutant "M21 Token nicht geprueft" src/skillagent/a2a_server.py \
+    '        if self.config.a2a_token and not _token_ok(request, self.config.a2a_token):' '        if False:'
+run_mutant "M22 abgeschlossene Aufgabe nimmt Nachricht an" src/skillagent/a2a_server.py \
+    '            if vorhanden.state in TERMINAL_STATES:' '            if False:'
+run_mutant "M23 contextId-Konflikt erlaubt" src/skillagent/a2a_server.py \
+    '            if context_id and context_id != vorhanden.context_id:' '            if False:'
+run_mutant "M24 Sperre je Sitzung entfernt" src/skillagent/a2a_server.py \
+    '        with self._lock(context_id):' '        if True:'
+run_mutant "M25 offene Aufgaben ueberleben den Neustart" src/skillagent/a2a_tasks.py \
+    '        offen = [t for t in self._tasks.values() if t.state not in TERMINAL_STATES]' '        offen = []'
+run_mutant "M26 Paginierung ohne Cursor" src/skillagent/a2a_tasks.py \
+    '        token = str(naechste) if naechste < len(sortiert) else ""' '        token = ""'
+run_mutant "M27 Partnerliste ignoriert" src/skillagent/a2a_client.py \
+    '    if not peers:
+        return host in {"127.0.0.1", "localhost", "::1"}' '    if not peers:
+        return True'
+run_mutant "M28 Client prueft ProtocolVersion nicht" src/skillagent/a2a_client.py \
+    '        if A2A_VERSION not in versionen:' '        if False:'
