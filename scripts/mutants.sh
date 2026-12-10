@@ -9,6 +9,7 @@ run_mutant() {
         echo "FEHLER  $name (Datei ist nicht versioniert, Wiederherstellung waere unmoeglich)"
         return 1
     fi
+    cp "$file" "/tmp/mut_restore_$$.bak"
     python3 - "$file" "$old" "$new" <<'PY'
 import sys, pathlib
 path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -29,9 +30,12 @@ PY
     else
         echo "GETOETET   $name  ($(grep -cE '^(FAILED|ERROR)' /tmp/mut_$$.log) Tests)"
     fi
-    git checkout -- "$file"
-    rm -f /tmp/mut_$$.log
+    cp "/tmp/mut_restore_$$.bak" "$file"
+    rm -f /tmp/mut_$$.log "/tmp/mut_restore_$$.bak"
 }
+
+# Bei Abbruch (Ctrl-C, Timeout) die zuletzt angefasste Datei wiederherstellen.
+trap 'echo "ABBRUCH: Datei wird wiederhergestellt"; git checkout -- . 2>/dev/null; exit 130' INT TERM
 
 # Vor dem Lauf: Arbeitsbaum muss sauber sein, sonst ueberschreibt `git checkout`
 # eigene Aenderungen. Nach dem Lauf: `git status --porcelain` muss leer sein.
