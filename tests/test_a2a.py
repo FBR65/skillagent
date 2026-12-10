@@ -34,16 +34,22 @@ class FakeAgent:
 
 
 class SlowAgent(FakeAgent):
-    """Blocks until released, for the concurrency test."""
+    """Blocks the first question until released, for the serialisation test."""
 
     def __init__(self, antwort: str) -> None:
         super().__init__(antwort)
         self.freigabe = threading.Event()
         self.gestartet = threading.Event()
+        self._erste = True
+        self._sperre = threading.Lock()
 
     def ask(self, question: str) -> Answer:
-        self.gestartet.set()
-        self.freigabe.wait(timeout=10)
+        with self._sperre:
+            erste = self._erste
+            self._erste = False
+        if erste:
+            self.gestartet.set()
+            self.freigabe.wait(timeout=10)
         return super().ask(question)
 
 
@@ -163,15 +169,15 @@ def test_r50_list_tasks_is_paginated_and_sorted(config: AgentConfig) -> None:
 
 
 def test_r51_context_id_conflict_is_refused(config: AgentConfig) -> None:
-    client, _ = _app(config)
-    erste = _rpc(client, "SendMessage", {"message": _message("erste", contextId="ctx-x")})
-    task_id = erste["result"]["task"]["id"]
+    client, app = _app(config)
+    offen = app.store.create("ctx-x", _message("erste"))
     konflikt = _rpc(
         client,
         "SendMessage",
-        {"message": _message("zweite", contextId="ctx-anders", taskId=task_id)},
+        {"message": _message("zweite", contextId="ctx-anders", taskId=offen.id)},
     )
-    assert "error" in konflikt
+    assert konflikt["error"]["code"] == -32602
+    assert "ctx-anders" in konflikt["error"]["message"]
 
 
 def test_r52_token_is_required_when_configured(config: AgentConfig) -> None:
@@ -211,17 +217,24 @@ def test_r62_same_context_is_serialised(config: AgentConfig) -> None:
     client, _ = _app(config, langsam)
     ergebnis: list[Any] = []
 
-    def sende() -> None:
-        ergebnis.append(_rpc(client, "SendMessage", {"message": _message("x", contextId="ctx-l")}))
+    def sende(text: str) -> None:
+        ergebnis.append(_rpc(client, "SendMessage", {"message": _message(text, contextId="ctx-l")}))
 
-    faden = threading.Thread(target=sende)
-    faden.start()
+    erster = threading.Thread(target=sende, args=("x",))
+    erster.start()
     assert langsam.gestartet.wait(timeout=5)
-    zweiter = _rpc(client, "SendMessage", {"message": _message("y", contextId="ctx-l")})
+
+    zweiter = threading.Thread(target=sende, args=("y",))
+    zweiter.start()
+    zweiter.join(timeout=0.5)
+    # Solange die erste Frage läuft, darf die zweite nicht durch sein (Sperre je Sitzung).
+    assert zweiter.is_alive(), "zweite Anfrage lief parallel zur ersten"
+
     langsam.freigabe.set()
-    faden.join(timeout=5)
-    assert ergebnis and "result" in ergebnis[0]
-    assert "result" in zweiter
+    erster.join(timeout=10)
+    zweiter.join(timeout=10)
+    assert len(ergebnis) == 2
+    assert all("result" in antwort for antwort in ergebnis)
 
 
 def test_r63_restart_marks_open_tasks_failed(config: AgentConfig) -> None:
