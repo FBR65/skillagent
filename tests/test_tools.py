@@ -82,6 +82,7 @@ def test_r14_missing_argument_is_reported_without_calling(
         registry.register(fn)
     result = registry.dispatch("read_note", "{}")
     assert result.is_error is True
+    assert "Fehlende Argumente" in result.text
     assert "name" in result.text
 
 

@@ -14,9 +14,11 @@ from skillagent.tools import Registry
 from skillagent.wiki import Wiki
 
 ROLE_TEXT = (
-    "Du bist ein kleiner Agent. Du beantwortest Fragen mit den Werkzeugen, die dir zur "
-    "Verfügung stehen. Nutze ein Werkzeug, wenn du Fakten brauchst, und antworte danach "
-    "in klarer deutscher Sprache. Erfinde keine Inhalte."
+    "Du bist ein kleiner Agent. Beantworte Fragen mit den Werkzeugen, die dir zur "
+    "Verfügung stehen. Fragen zu Notizen beantwortest du über list_notes und danach "
+    "read_note; Fragen zum Langzeitgedächtnis über memory_search und memory_read. "
+    "Wenn ein Werkzeug nichts findet, versuche ein anderes Werkzeug, bevor du antwortest. "
+    "Erfinde keine Inhalte und antworte auf Deutsch."
 )
 
 
