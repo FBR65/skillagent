@@ -57,6 +57,7 @@ ignore = ["ANN401", "D203", "D213"]
 # docstrings are written for the model, not in imperative mood (SPEC R10).
 "src/skillagent/builtin.py" = ["D401"]
 "src/skillagent/skills.py" = ["D401"]
+"scripts/*" = ["D"]
 "tests/*" = ["ANN", "D"]
 
 [tool.mypy]

@@ -12,6 +12,7 @@ from skillagent.builtin import memory_tools, notes_tools
 from skillagent.config import AgentConfig, ConfigError, load_config
 from skillagent.llm import ChatClient
 from skillagent.loop import Agent
+from skillagent.mcp_client import McpServerConfig, mcp_tools, start_servers
 from skillagent.memory import SessionStore, ToolLogger
 from skillagent.skills import SkillLibrary, skills_tools, sync_corpus
 from skillagent.tools import Registry, ToolRequest
@@ -91,7 +92,11 @@ def build_agent(config: AgentConfig, session: str) -> Agent:
     library = SkillLibrary(config.skills_dir)
     library.load()
     registry.add_all(skills_tools(library))
-    return Agent(
+    clients, mcp_warnings = start_servers(
+        [McpServerConfig(**eintrag) for eintrag in config.mcp_servers]
+    )
+    registry.add_all(mcp_tools(clients))
+    agent = Agent(
         config,
         registry,
         client,
@@ -101,6 +106,9 @@ def build_agent(config: AgentConfig, session: str) -> Agent:
         tool_logger=ToolLogger(config.memory_dir),
         skills=library,
     )
+    agent.mcp_clients = clients
+    agent.mcp_warnings = mcp_warnings
+    return agent
 
 
 def _config_from(args: dict[str, Any]) -> AgentConfig:
@@ -133,13 +141,15 @@ def _skills_list(config: AgentConfig) -> int:
 
 
 def _tools_list(config: AgentConfig) -> int:
-    """Print the tools of the agent (R57)."""
+    """Print the tools of the agent and every MCP problem (R57, R40)."""
     agent = build_agent(config, "liste")
     zeilen: list[tuple[str, ...]] = []
     for name in agent.registry.names():
         eintrag = agent.registry.get(name)
         zeilen.append((name, "schreibt" if eintrag.writes else "liest", eintrag.description[:60]))
     print(_table(zeilen, ("Werkzeug", "Art", "Beschreibung")))
+    for warning in agent.mcp_warnings:
+        print(f"MCP: {warning}", file=sys.stderr)
     return 0
 
 

@@ -1,0 +1,8 @@
+# RED — ST3
+date: 2026-12-10
+command: uv run pytest tests/test_mcp.py
+state: mcp_client.py ist Stummel, NotImplementedError
+purpose: Beleg fuer RED vor der Implementierung
+result:
+FAILED tests/test_mcp.py::test_r38_input_required_is_an_error_not_a_success
+11 failed, 1 deselected in 1.78s

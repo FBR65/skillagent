@@ -54,9 +54,10 @@ class AgentConfig:
     a2a_token: str
     a2a_max_body_bytes: int
     a2a_peers: tuple[str, ...]
+    mcp_servers: tuple[dict[str, Any], ...] = ()
 
 
-VALID_KEYS: frozenset[str] = frozenset(f.name for f in fields(AgentConfig)) | {"a2a"}
+VALID_KEYS: frozenset[str] = frozenset(f.name for f in fields(AgentConfig)) | {"a2a", "mcp"}
 
 ENV_MAP: dict[str, str] = {
     "SKILLAGENT_PROFILE": "profile",
@@ -104,6 +105,33 @@ def _coerce(key: str, value: Any) -> Any:
     return value
 
 
+def _validate_mcp(entry: Any) -> dict[str, Any]:
+    """Check one `[[mcp.servers]]` entry (R04)."""
+    if not isinstance(entry, dict):
+        raise ConfigError("Jeder Eintrag in [[mcp.servers]] muss eine Tabelle sein")
+    name = str(entry.get("name") or "").strip()
+    if not name:
+        raise ConfigError("Ein Eintrag in [[mcp.servers]] braucht einen Namen")
+    hat_command = bool(entry.get("command"))
+    hat_url = bool(entry.get("url"))
+    if hat_command and hat_url:
+        raise ConfigError(f"MCP-Server {name!r} hat 'command' und 'url'. Erlaubt ist genau eines.")
+    if not hat_command and not hat_url:
+        raise ConfigError(
+            f"MCP-Server {name!r} hat weder 'command' noch 'url'. Setze eines von beiden."
+        )
+    if hat_url and not str(entry["url"]).startswith(("http://", "https://")):
+        raise ConfigError(f"MCP-Server {name!r}: 'url' muss mit http:// oder https:// beginnen")
+    return {
+        "name": name,
+        "url": str(entry.get("url")) if hat_url else None,
+        "command": str(entry.get("command")) if hat_command else None,
+        "args": [str(a) for a in entry.get("args", [])],
+        "env": {str(k): str(v) for k, v in (entry.get("env") or {}).items()},
+        "timeout": float(entry.get("timeout", 30.0)),
+    }
+
+
 def _read_toml(path: Path) -> dict[str, Any]:
     """Read the TOML file and flatten the `[a2a]` table."""
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -124,6 +152,15 @@ def _read_toml(path: Path) -> dict[str, Any]:
                         f"Unbekannter Schlüssel in [a2a]: {sub!r}. Erlaubt: {erlaubt_a2a}"
                     )
                 flat[f"a2a_{sub}"] = sub_value
+        elif key == "mcp":
+            if not isinstance(value, dict) or "servers" not in value:
+                raise ConfigError(
+                    "Der Abschnitt [mcp] braucht eine Liste [[mcp.servers]] mit Einträgen"
+                )
+            eintraege = value["servers"]
+            if not isinstance(eintraege, list):
+                raise ConfigError("[[mcp.servers]] muss eine Liste sein")
+            flat["mcp_servers"] = tuple(_validate_mcp(entry) for entry in eintraege)
         else:
             flat[key] = value
     return flat
@@ -186,6 +223,7 @@ def load_config(
         "a2a_token": "",
         "a2a_max_body_bytes": 1048576,
         "a2a_peers": (),
+        "mcp_servers": (),
     }
     values.update({k: v for k, v in merged.items() if k in values})
     values["notes_dir"] = Path(values["notes_dir"]).expanduser()
@@ -225,6 +263,7 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         a2a_token=str(values["a2a_token"]),
         a2a_max_body_bytes=int(values["a2a_max_body_bytes"]),
         a2a_peers=tuple(peers),
+        mcp_servers=tuple(values["mcp_servers"]),
     )
 
 

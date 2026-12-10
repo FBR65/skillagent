@@ -90,7 +90,8 @@ Entschieden (keine offene Frage):
 
 | Punkt | Entscheidung | Begründung |
 |---|---|---|
-| MCP-Client | offizielles SDK `mcp>=2.3` | Kopfzeilenabgleich und MRTR-`requestState` sind fehleranfällig; das SDK ist die Referenz (Q2) |
+| MCP-Client | **selbst implementiert** (zustandsloses JSON-RPC mit den Kopfzeilen aus Q2) | Messung 2026-12-10: der Client des SDK 2.3.0 sendet bei `initialize` nur `content-type` und `accept`, keine der Kopfzeilen `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` und kein `params._meta`. R35–R37 verlangen genau diese; die SDK-Client-Schicht kann sie nicht liefern (siehe E7) |
+| MCP-Server (ST5) | SDK `mcp>=2.3` (`mcp.server.mcpserver.MCPServer`) | Die Serverseite des SDK spricht `2026-07-28` samt Kopfzeilenprüfung und `-32020` (Q2, gemessen in R44) |
 | A2A | selbst implementiert, kein `a2a-sdk` | Wire-Format steht vollständig in Q4 (ALT3) |
 | Skill-Laden | auf Anforderung: Trigger-Hinweis im Prompt, `skill_load` holt den Text | skiLL.Md-Philosophie (Q5) |
 | Gedächtnisform | Markdown-Wiki nach Q7 | E3 |
@@ -364,7 +365,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | ALT1 | Fertiges Framework (LangChain, CrewAI, smolagents) | Verdeckt die Mechanik, die der Auftrag sichtbar machen will; großer Abhängigkeitsbaum |
 | ALT2 | Anthropic-SDK wie im Artikel | Der Auftrag verlangt OpenAI-kompatible Endpunkte |
 | ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein; ein Bruch bei einer SDK-Revision ist nicht belegt, die Gefahr ungeprüft. Das Wire-Format steht vollständig in Q4 |
-| ALT4 | MCP selbst sprechen statt SDK | Kopfzeilenabgleich, `resultType` und MRTR-`requestState` sind die teuersten Fehlerquellen; das SDK ist die Referenz (Q2) |
+| ALT4 | Client des SDK `mcp` benutzen | Messung 2026-12-10: der SDK-Client 2.3.0 setzt keine der geforderten Kopfzeilen (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) und kein `params._meta`; R35–R37 wäre damit nicht erfüllbar. Das SDK bleibt für den Server in ST5 im Einsatz |
 | ALT5 | Skills beim Start vollständig in den Prompt | Kontextkosten wachsen mit jedem Skill; Größe wird in ST2 gemessen (R31), die Ablehnung stützt sich auf Q5, nicht auf eine Zahl |
 | ALT6 | Vektor-Gedächtnis (sqlite-vec, Embeddings) | Durch E3 verworfen: das Wiki trägt Verweise und Widersprüche selbst, ohne zweites Modell |
 | ALT7 | Faktenliste `facts.md` statt Wiki | Durch E3 verworfen: eine Liste hat keine Verweise, keinen Katalog und keine Lint-Prüfung; sie wächst zu einem unstrukturierten Block |
@@ -400,6 +401,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | E4 | 2026-12-10 | A2A mit Streaming (`SendStreamingMessage`, `SubscribeToTask`) in Stufe 6 | §6.11, §11, R72 |
 | E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft | §5.1, R69, RIS12 |
 | E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 |
+| E7 | 2026-12-10 | MCP-Client selbst implementiert statt SDK-Client; SDK bleibt für den Server (ST5). Grund: der SDK-Client 2.3.0 setzt die geforderten Kopfzeilen nicht (gemessen, siehe §4) | §4, ALT4, §6.7 |
 
 ### 10.2 Offen
 

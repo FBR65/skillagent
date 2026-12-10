@@ -76,6 +76,8 @@ class Agent:
         self.store = store or SessionStore(config.memory_dir)
         self.tool_logger = tool_logger or ToolLogger(config.memory_dir)
         self.skill_hint = skill_hint
+        self.mcp_clients: list[Any] = []
+        self.mcp_warnings: list[str] = []
         self._history: list[dict[str, Any]] = self.store.messages(session)
 
     def system_prompt(self) -> str:
