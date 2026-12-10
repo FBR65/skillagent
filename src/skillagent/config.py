@@ -29,7 +29,7 @@ PROFILES: dict[str, Profile] = {
 }
 
 A2A_KEYS: frozenset[str] = frozenset(
-    {"host", "port", "rpc_path", "token", "max_body_bytes", "peers"}
+    {"name", "description", "host", "port", "rpc_path", "token", "max_body_bytes", "peers"}
 )
 
 
@@ -48,6 +48,8 @@ class AgentConfig:
     skills_dir: Path
     memory_dir: Path
     wiki_index_budget: int
+    a2a_name: str
+    a2a_description: str
     a2a_host: str
     a2a_port: int
     a2a_rpc_path: str
@@ -71,6 +73,8 @@ ENV_MAP: dict[str, str] = {
     "SKILLAGENT_SKILLS_DIR": "skills_dir",
     "SKILLAGENT_MEMORY_DIR": "memory_dir",
     "SKILLAGENT_A2A_TOKEN": "a2a_token",
+    "SKILLAGENT_A2A_NAME": "a2a_name",
+    "SKILLAGENT_A2A_DESCRIPTION": "a2a_description",
 }
 
 _INT_KEYS = frozenset(
@@ -217,6 +221,8 @@ def load_config(
         "skills_dir": Path("./skills"),
         "memory_dir": DEFAULT_MEMORY_DIR,
         "wiki_index_budget": 6000,
+        "a2a_name": "skillagent",
+        "a2a_description": "Kleiner Agent über jeden OpenAI-kompatiblen Endpunkt.",
         "a2a_host": "127.0.0.1",
         "a2a_port": 8787,
         "a2a_rpc_path": "/rpc",
@@ -268,6 +274,8 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         skills_dir=Path(values["skills_dir"]),
         memory_dir=Path(values["memory_dir"]),
         wiki_index_budget=int(values["wiki_index_budget"]),
+        a2a_name=str(values["a2a_name"]),
+        a2a_description=str(values["a2a_description"]),
         a2a_host=str(values["a2a_host"]),
         a2a_port=int(values["a2a_port"]),
         a2a_rpc_path=str(values["a2a_rpc_path"]),

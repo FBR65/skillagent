@@ -85,7 +85,8 @@ def test_r45_agent_card_has_the_required_fields(config: AgentConfig) -> None:
     antwort = client.get("/.well-known/agent-card.json")
     assert antwort.status_code == 200
     card = antwort.json()
-    assert card["name"]
+    assert card["name"] == "skillagent-test"
+    assert card["description"] == "Testagent"
     assert card["description"]
     assert card["version"]
     assert card["supportedInterfaces"] == [

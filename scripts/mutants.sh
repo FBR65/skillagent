@@ -135,3 +135,7 @@ run_mutant "M33 Subscribe im Endzustand erlaubt" src/skillagent/a2a_server.py \
                 -32004,'
 run_mutant "M34 erster Stream-Stand ist der Endstand" src/skillagent/a2a_server.py \
     '        erster_stand = aufgabe.to_json()  # vor dem Agentenlauf festhalten (R70)' '        erster_stand = {}'
+run_mutant "M35 Kartenname ist der Host" src/skillagent/a2a_server.py \
+    '            "name": self.config.a2a_name,' '            "name": self.config.a2a_host,'
+run_mutant "M36 Erstes Stream-Ereignis fehlt" src/skillagent/a2a_server.py \
+    '        yield sende({"task": first_doc})' '        pass'

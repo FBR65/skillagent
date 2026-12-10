@@ -70,8 +70,9 @@ def test_streaming_reaches_a_real_answer(tmp_path: Any) -> None:
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "SendStreamingMessage",
-                "params": {"message": {"role": "ROLE_USER",
-                                       "parts": [{"text": "Wann startet der Kurs?"}]}},
+                "params": {
+                    "message": {"role": "ROLE_USER", "parts": [{"text": "Wann startet der Kurs?"}]}
+                },
             },
             headers={"A2A-Version": "1.0", "Accept": "text/event-stream"},
             timeout=180.0,

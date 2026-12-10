@@ -53,6 +53,8 @@ def config(tmp_path: Path) -> AgentConfig:
         skills_dir=tmp_path / "skills",
         memory_dir=tmp_path / "memory",
         wiki_index_budget=6000,
+        a2a_name="skillagent-test",
+        a2a_description="Testagent",
         a2a_host="127.0.0.1",
         a2a_port=8787,
         a2a_rpc_path="/rpc",

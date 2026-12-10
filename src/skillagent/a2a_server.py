@@ -58,8 +58,8 @@ class A2AApp:
     def card(self) -> dict[str, Any]:
         """Build the agent card (R45)."""
         return {
-            "name": self.config.a2a_host or "skillagent",
-            "description": "Kleiner Agent über jeden OpenAI-kompatiblen Endpunkt.",
+            "name": self.config.a2a_name,
+            "description": self.config.a2a_description,
             "version": "0.1.0",
             "supportedInterfaces": [
                 {
