@@ -73,3 +73,15 @@ if [ -n "$(git status --porcelain)" ]; then
     echo "WARNUNG: Arbeitsbaum nach dem Lauf nicht sauber"
     git status --porcelain
 fi
+run_mutant "M14 Mcp-Name fehlt" src/skillagent/mcp_client.py \
+    '        if name is not None:
+            headers["Mcp-Name"] = name' '        if False:
+            headers["Mcp-Name"] = name'
+run_mutant "M15 Protocol-Version fehlt in _meta" src/skillagent/mcp_client.py \
+    '            META_VERSION: PROTOCOL_VERSION,' '            META_VERSION: "",'
+run_mutant "M16 Revision wird nicht geprueft" src/skillagent/mcp_client.py \
+    '        if PROTOCOL_VERSION not in versionen:' '        if False:'
+run_mutant "M17 input_required gilt als Erfolg" src/skillagent/mcp_client.py \
+    '        if art == "input_required":' '        if False:'
+run_mutant "M18 Werkzeugname ohne Serverpraefix" src/skillagent/mcp_client.py \
+    '    sauber = "".join(c if c.isalnum() else "_" for c in f"mcp_{server}_{remote}".lower())' '    sauber = "".join(c if c.isalnum() else "_" for c in f"{remote}".lower())'
