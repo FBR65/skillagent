@@ -208,6 +208,7 @@ def _serve(
         store=store,
         agent_factory=lambda context_id: build_agent(config, context_id),
         skills=skills,
+        streaming=True,
     ).app()
     print(f"A2A-Server: http://{config.a2a_host}:{config.a2a_port}{config.a2a_rpc_path}")
     print(f"Agent-Card: http://{config.a2a_host}:{config.a2a_port}/.well-known/agent-card.json")

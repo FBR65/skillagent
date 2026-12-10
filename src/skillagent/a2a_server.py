@@ -4,20 +4,22 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from skillagent.a2a_tasks import TERMINAL_STATES, TaskStore
+from skillagent.a2a_tasks import TASK_STATE_WORKING, TERMINAL_STATES, TaskStore
 from skillagent.config import AgentConfig
 
 AgentFactory = Callable[[str], Any]
 
 A2A_VERSION = "1.0"
+STREAM_TIMEOUT_S = 30.0
 SUPPORTED_VERSIONS = {"1.0"}
 ERRORS = {
     -32001: "TaskNotFoundError",
@@ -125,6 +127,11 @@ class A2AApp:
         if not isinstance(params, dict):
             return _error(kennung, -32602, "params muss ein Objekt sein")
 
+        if method == "SendStreamingMessage":
+            return self._start_stream(kennung, params)
+        if method == "SubscribeToTask":
+            return self._subscribe(kennung, params)
+
         handler = {
             "SendMessage": self._send_message,
             "GetTask": self._get_task,
@@ -139,6 +146,127 @@ class A2AApp:
         except A2AError as exc:
             return _error(kennung, exc.code, exc.message)
         return JSONResponse({"jsonrpc": "2.0", "id": kennung, "result": result})
+
+    # ------------------------------------------------------------------ Streaming
+
+    def _start_stream(self, kennung: Any, params: dict[str, Any]) -> Response:
+        """`SendStreamingMessage`: SSE with task, artifacts and status updates (R70, R73)."""
+        if not self.streaming:
+            return _error(
+                kennung, -32004, "SendStreamingMessage wird nicht angeboten (streaming: false)"
+            )
+        nachricht = params.get("message")
+        if not isinstance(nachricht, dict):
+            return _error(kennung, -32602, "message fehlt")
+        text = _message_text(nachricht)
+        if not text:
+            return _error(kennung, -32602, "message enthält keinen Text")
+        context_id = str(nachricht.get("contextId") or "") or str(_uuid())
+        aufgabe = self.store.create(context_id, nachricht)
+        erster_stand = aufgabe.to_json()  # vor dem Agentenlauf festhalten (R70)
+
+        def arbeite() -> None:
+            """Run the agent in the background so the stream can start at once."""
+            try:
+                antwort = self.agent_factory(context_id).ask(text)
+                self.store.complete(aufgabe.id, str(getattr(antwort, "text", antwort)))
+            except Exception as exc:  # noqa: BLE001 - the peer must see a failed task
+                self.store.fail(aufgabe.id, f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=arbeite, daemon=True).start()
+        return StreamingResponse(
+            self._events(kennung, aufgabe, first_doc=erster_stand),
+            media_type="text/event-stream",
+        )
+
+    def _subscribe(self, kennung: Any, params: dict[str, Any]) -> Response:
+        """`SubscribeToTask`: first the current task, then its updates (R71)."""
+        if not self.streaming:
+            return _error(
+                kennung, -32004, "SubscribeToTask wird nicht angeboten (streaming: false)"
+            )
+        task_id = str(params.get("id") or "")
+        try:
+            aufgabe = self.store.get(task_id)
+        except KeyError:
+            return _error(kennung, -32001, f"Task {task_id} ist unbekannt")
+        if aufgabe.state in TERMINAL_STATES:
+            return _error(
+                kennung,
+                -32004,
+                f"Aufgabe {task_id} ist im Endzustand {aufgabe.state}; "
+                f"abonnieren ist nicht möglich",
+            )
+        return StreamingResponse(
+            self._events(kennung, aufgabe, first_doc=aufgabe.to_json()),
+            media_type="text/event-stream",
+        )
+
+    def _events(self, kennung: Any, aufgabe: Any, *, first_doc: dict[str, Any]) -> Any:
+        """Yield the SSE events of one task in order (R70)."""
+
+        def sende(result: dict[str, Any]) -> str:
+            """One SSE frame."""
+            rahmen = {"jsonrpc": "2.0", "id": kennung, "result": result}
+            return "data: " + json.dumps(rahmen) + "\n\n"
+
+        frist = time.time() + STREAM_TIMEOUT_S
+        yield sende({"task": first_doc})
+        while True:
+            aktuell = self.store.get(aufgabe.id)
+            if aktuell.state in TERMINAL_STATES:
+                for artefakt in aktuell.artifacts:
+                    yield sende(
+                        {
+                            "artifactUpdate": {
+                                "taskId": aktuell.id,
+                                "contextId": aktuell.context_id,
+                                "artifact": artefakt,
+                            }
+                        }
+                    )
+                yield sende(
+                    {
+                        "statusUpdate": {
+                            "taskId": aktuell.id,
+                            "contextId": aktuell.context_id,
+                            "status": aktuell.to_json()["status"],
+                        }
+                    }
+                )
+                return
+            if time.time() > frist:
+                yield sende(
+                    {
+                        "statusUpdate": {
+                            "taskId": aktuell.id,
+                            "contextId": aktuell.context_id,
+                            "status": {
+                                "state": TASK_STATE_WORKING,
+                                "message": {
+                                    "role": "ROLE_AGENT",
+                                    "parts": [
+                                        {
+                                            "text": "Der Strom endet nach "
+                                            f"{STREAM_TIMEOUT_S:.0f} s; die Aufgabe läuft weiter."
+                                        }
+                                    ],
+                                },
+                            },
+                        }
+                    }
+                )
+                return
+            yield sende(
+                {
+                    "statusUpdate": {
+                        "taskId": aktuell.id,
+                        "contextId": aktuell.context_id,
+                        "status": {"state": TASK_STATE_WORKING},
+                    }
+                }
+            )
+            time.sleep(0.05)
 
     # ------------------------------------------------------------------ Methoden
 

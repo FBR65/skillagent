@@ -1,0 +1,8 @@
+# RED — ST6
+date: 2026-12-10
+command: uv run pytest tests/test_a2a_stream.py
+state: Streaming ist noch nicht gebaut (R70-R73)
+purpose: Beleg fuer RED vor der Implementierung
+result:
+FAILED tests/test_a2a_stream.py::test_streaming_without_the_flag_is_refused
+7 failed, 1 passed in 4.10s
