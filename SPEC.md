@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 13 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
-Die Streaming-Frage ist entschieden (c, echter Strom); ST8 ist **nicht** gebaut. Offen: D5 (§10.2).
+Status: Revision 14 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+ST8 (Streaming, R95–R107) ist **nicht** gebaut; es fehlt allein die Freigabe.
 Datum: 2026-12-10
-Revision: 12 (Streaming aus dem Modell, Antwort „c“: §6.14, R95–R101, ST8, E13)
+Revision: 14 (D5 = c: auch `/chat` streamt; §6.14 um R104–R107 erweitert; E14)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -36,7 +36,8 @@ Nutzen der HTTP-Schnittstelle (§4.4, Stufe ST7): ein Programm, ein Skript oder 
 kann den Agenten aufrufen, ohne die CLI zu bedienen oder das A2A-Wire-Format zu sprechen — mit
 derselben Sitzung, demselben Wiki und derselben Werkzeugliste wie auf der Kommandozeile. Und
 ein fremdes Werkzeug, das nur `/chat/completions` kennt, kann diesen Agenten als Modell
-einsetzen.
+einsetzen. Beide Wege können ihren Fortschritt als Strom liefern (Antwort „c“), damit hinter
+Ingress und Rückspiegel keine Anfrage ohne Byte stehen bleibt.
 
 Warum Streaming (Franks Antwort „c“, Begründung): „sonst kann das System nie in einem OpenShift
 Cluster laufen ohne ständige 504“. Ein Rückspiegel, eine Anmeldeschicht oder ein Ingress
@@ -524,6 +525,10 @@ Teil der Prüfung in R71 und R76.
 | R101 | Ohne `stream` bleibt alles wie in R77–R94: gleiche Antwortform, gleiche Fehler, gleiche Abdeckung. `stream: true` durchläuft **vor dem ersten Byte dieselben Prüfungen** wie der JSON-Weg (R79 Rumpfgrenze, R81 JWT, R87 Sitzungsname, R88 `Host`); ein Verstoß endet mit dem Statuscode dieser Anforderung, ohne dass ein Strom geöffnet wird | ST8 |
 | R102 | Zeit bis zum ersten Byte und Lebenszeichen werden gemessen: gegen einen aufgezeichneten Strom, der 30 s schweigt, erreicht der Client innerhalb von `api.stream_ping_s` Sekunden ein Lebenszeichen; hinter einem puffernden Proxy kommen Textstücke einzeln an, nicht als ein Block. Werte in der EVIDENCE | ST8 |
 | R103 | Last: Ist `api.max_concurrent_runs` erreicht, wird die Verbindung **sofort** geöffnet, und der Strom beginnt mit Lebenszeichen und einem `status`-Ereignis („wartet auf einen Platz"); ein Aufrufer bekommt nie eine offene Verbindung ohne Byte. Erst danach folgen Textstücke. Test mit `api.max_concurrent_runs = 1` und zwei Strömen | ST8 |
+| R104 | `POST /chat` mit `stream: true` antwortet `text/event-stream`; Ereignisse sind `data: {"typ":"start","sitzung":…}`, dann `data: {"typ":"token","text":…}` je Textstück, dann genau ein `data: {"typ":"ende","stop_reason":…,"schritte":…,"werkzeuge":[…]}`. Ein Strom ohne `start` oder ohne `ende` gilt als Fehler | ST8 |
+| R105 | Werkzeugereignisse sind sichtbar: vor jedem Werkzeugaufruf `data: {"typ":"werkzeug","name":…,"phase":"start"}`, danach dasselbe mit `phase:"ende"` und `ok`; der Werkzeugtext erscheint **nicht** als `token`. Damit sieht der Aufrufer auch während einer langen Werkzeugkette Fortschritt (R97) | ST8 |
+| R106 | Das `ende`-Ereignis trägt, was die JSON-Antwort aus R78 trägt: `stop_reason`, `schritte`, `sitzung`, `werkzeuge` mit `name`, `ok`, `ms`; ein Aufrufer kann den Strom also ohne zweiten Aufruf auswerten | ST8 |
+| R107 | `/chat` mit `stream: true` durchläuft vor dem ersten Byte dieselben Prüfungen wie der JSON-Weg (R79, R81, R87, R88), sendet Lebenszeichen nach R97 und beendet Fehler nach dem ersten Byte mit `data: {"typ":"fehler","message":…,"code":…}` und `data: [DONE]`; die Warteschlange aus R103 gilt für beide Ströme | ST8 |
 
 ## 7. Invarianten
 
@@ -546,6 +551,7 @@ Teil der Prüfung in R71 und R76.
 | N15 | Ein JWT wird nur mit festgelegtem Algorithmus (HS256) und geprüfter Signatur angenommen; `sub` und `exp` werden geprüft (R81, R86) |
 | N16 | Ein Sitzungsname ist ein Dateiname: er wird abgebildet, gekürzt und mit einem Präfix je Weg versehen, bevor daraus ein Pfad wird (R87, R90, N3) |
 | N17 | Solange der Client liest, endet ein Strom nach dem ersten Byte mit einem Abschlussereignis und `[DONE]`; bei Client-Abbruch endet der Lauf ohne Ausnahme (R100) |
+| N18 | Beide Ströme tragen denselben Inhalt: was das `ende`-Ereignis von `/chat` meldet, ist dasselbe, was die JSON-Antwort ohne `stream` liefert (R78, R106) |
 
 ## 8. Alternativen
 
@@ -567,6 +573,7 @@ Teil der Prüfung in R71 und R76.
 | ALT14 | Sitzungslose Fassade, jeder Aufruf ohne Gedächtnis | Der Agent führt seine Vorgeschichte in der Sitzung (R22); eine Fassade ohne Sitzung verlöre genau die Fähigkeit, die dieses Projekt von einem einzelnen Modellaufruf unterscheidet. Die Sitzung kommt aus `user` oder `sub` (R84) |
 | ALT15 | SSE-Strom erst nach dem Laufende (D4 b) | Durch D4 = c verworfen: die Wartezeit bleibt, und genau sie erzeugt die 504 hinter Ingress und Rückspiegel |
 | ALT16 | Nur `/chat` erweitern, Fassade bleibt JSON | Durch D4 = c verworfen: Franks Begründung nennt den Betrieb, nicht den Endpunkt; die Fassade ist der Weg, den fremde Werkzeuge nutzen |
+| ALT17 | `/chat` nur als JSON, Streaming ausschließlich in der Fassade | Durch D5 = c verworfen: derselbe Proxy bricht auch den JSON-Weg ab; und nur der Strom kann Werkzeugschritte zeigen, die JSON-Antwort zeigt sie erst am Ende |
 
 ## 9. Risiken
 
@@ -617,14 +624,15 @@ Teil der Prüfung in R71 und R76.
 | E11 | 2026-12-10 | Die OpenAI-Fassade reicht `tools`, `tool_choice` und `functions` **nicht** durch; ein solches Feld wird mit 422 abgewiesen (D1: „tools werden nicht durchgereicht“) | §4.4, R85, NZ11, N14 |
 | E12 | 2026-12-10 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token`, Einschränkung über `api.jwt_subjects` (D2: „ich folge dem Vorschlag“) | §4.4, §5, R81, R86, N15 |
 | E13 | 2026-12-10 | Streaming aus dem Modell statt Ablehnung (Antwort „c“): `llm.py` liest den OpenAI-Strom, die Fassade liefert SSE. Franks Wort: „D4 c <- sonst kann das System nie in einem OpenShift Cluster laufen ohne ständige 504“ | §6.14, R95–R101, N17, ST8, RIS22–RIS24, ALT15, ALT16 |
+| E14 | 2026-12-10 | Auch `POST /chat` streamt, mit Werkzeugereignissen (D5 = c). Franks Wort: „D5 c“ | §6.14, R104–R107, N18, ST8, ALT17 |
 
 ### 10.2 Offen
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| D5 | Soll auch `POST /chat` streamen? Franks 504-Grund gilt für diesen Weg genauso, aber er hat nur die Fassade genannt | drei Formen: **(a)** nein, JSON bleibt; **(b)** NDJSON (eine Zeile je Textstück, `{"typ":"ende"}` am Ende); **(c)** SSE wie die Fassade | „D5 a“, „D5 b“ oder „D5 c“ |
+| — | keine | Alle Fragen vom 2026-12-10 sind beantwortet (E11–E14) | Freigabe ST8 erteilen oder Änderungen nennen |
 
-Stille ist keine Freigabe. Gegeben am 2026-12-10: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, „D4 c“. Offen ist nur noch, ob auch `/chat` streamt.
+Stille ist keine Freigabe. Gegeben am 2026-12-10: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, „D4 c“, „D5 c“. Es steht keine Frage mehr offen; es fehlt allein die Freigabe von ST8.
 
 ## 11. Stufen
 
@@ -640,7 +648,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
-| ST8 | Streaming: Strom im Modell-Client, SSE in der Fassade, Lebenszeichen, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte | R95–R103 | etwa 6 h für 9 Anforderungen |
+| ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte | R95–R107 | etwa 8 h für 13 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Nach ST1 wird neu geschätzt (gemessene Zeit
@@ -717,9 +725,9 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 13) oder die gewünschten Änderungen je Abschnitt.
-2. Ob ST8 (Streaming, R95–R103) gebaut werden darf. ST1–ST7 und Stufe G sind gebaut, gepusht und
-   belegt (`evidence/`); offen ist nur D5 (streamt auch `/chat`?) und diese Freigabe.
+1. Freigabe dieses SPEC (Revision 14) oder die gewünschten Änderungen je Abschnitt.
+2. Ob ST8 (Streaming, R95–R107) gebaut werden darf. ST1–ST7 und Stufe G sind gebaut, gepusht und
+   belegt (`evidence/`); offen ist allein diese Freigabe.
 
 Stille ist keine Freigabe.
 
@@ -740,6 +748,7 @@ Stille ist keine Freigabe.
 | 11 | 2026-12-10 | Nach Franks Frage nach der Herkunft: NZ8 ist **keine Entscheidung**, sondern meine Setzung aus Revision 7 (beim Einarbeiten von „beides“). Als offene Frage nachgetragen, mit drei baubaren Formen; `stream: true` → 422 bleibt heutiges Verhalten, bis du entschieden hast |
 | 12 | 2026-12-10 | Streaming beauftragt (Antwort „c“): §6.14 mit R95–R101, Invariante N17, E13, ALT15/ALT16, RIS22–RIS24, ST8 |
 | 13 | 2026-12-10 | Runde 3 (1 Blocker, 5 Major, 4 Nit): Widerspruch R85/R94 gegen R96 aufgelöst (stream ist ab ST8 kein Fehler), `api.stream_ping_s` in §5, NZ8/N14/E9 auf den Stand von E13, N17 eingeschränkt und einsortiert, R101 um die Prüfungen vor dem Strom ergänzt, R99 trägt das Fehlerobjekt aus R94, R102 (Messung bis zum ersten Byte) und R103 (Last und sofort geöffnete Verbindung) neu, RIS25, §14 und Historie nachgezogen |
+| 14 | 2026-12-10 | D5 = „c“ eingearbeitet: `/chat` streamt ebenfalls, mit Werkzeugereignissen (§6.14 R104–R107), Invariante N18, E14, ALT17; ST8 auf 13 Anforderungen und 8 h; §10.2 ohne offene Frage |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
