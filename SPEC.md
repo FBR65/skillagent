@@ -130,7 +130,8 @@ Regeln:
 
 1. Jede Seite hat Frontmatter `title`, `created`, `updated`, `tags`.
 2. Jede neue Seite muss mindestens einen `[[verweis]]` auf eine **bestehende** Seite tragen
-   (R24). Das ist die Wiki-Eigenschaft, die den Unterschied zu einer Faktenliste ausmacht.
+   (R24); die erste Seite eines leeren Wikis ist ausgenommen. Das ist die Wiki-Eigenschaft,
+   die den Unterschied zu einer Faktenliste ausmacht.
 3. `index.md` bekommt je Seite eine Zeile `- [[slug]] — Einzeiler`, alphabetisch.
 4. `log.md` bekommt je Schreibvorgang eine Zeile.
 5. Beim Schreiben einer bestehenden Seite bleibt `created` erhalten, `updated` wird gesetzt,
@@ -253,7 +254,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 |---|---|---|
 | R22 | `Agent(session="s1")` schreibt jede Nachricht nach `sessions/s1.jsonl`; ein zweiter `Agent(session="s1")` sendet dieselbe Vorgeschichte als erste Anfrage | ST1 |
 | R23 | Mit zustimmendem `ApprovalFn` (Testvorbedingung): `memory_write("urlaub-2026", text, links=["reisen"])` legt `wiki/pages/urlaub-2026.md` an (Frontmatter `title`, `created`, `updated`, `tags`), ergänzt `index.md` um genau eine alphabetisch einsortierte Zeile und hängt einen `log.md`-Eintrag an | ST1 |
-| R24 | Neue Seite mit `links=[]` → `is_error=True`, Text „Neue Seite braucht mindestens einen Verweis auf eine bestehende Seite"; Datei entsteht nicht. Mit `links=["reisen"]`, wobei `reisen` fehlt → `is_error=True`, Text nennt die unbekannte Seite | ST1 |
+| R24 | Neue Seite mit `links=[]` → `is_error=True`, Text „Neue Seite braucht mindestens einen Verweis auf eine bestehende Seite"; Datei entsteht nicht. Mit `links=["reisen"]`, wobei `reisen` fehlt → `is_error=True`, Text nennt die unbekannte Seite. Die erste Seite eines leeren Wikis ist ausgenommen (sonst wäre kein Start möglich) | ST1 |
 | R25 | `index.md` steht im Systemprompt; über `wiki_index_budget` wird an der letzten vollständigen Zeile gekürzt, nie mitten in einer Zeile | ST1 |
 | R26 | `memory_search("urlaub")` findet `Urlaub` und `urlaubsreif` in Seiten (casefold), höchstens `limit` Treffer, je Treffer Pfad und Zeilennummer | ST1 |
 | R27 | Leeres Wiki (kein `index.md`) startet mit leerem Block, ohne Fehler; der erste `memory_write` legt `index.md` und `log.md` an | ST1 |
