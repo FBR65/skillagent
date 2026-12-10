@@ -72,7 +72,7 @@ nicht behauptet.
 
 | Punkt | Stand |
 |---|---|
-| Kein Streaming | `stream: true` → 422 im OpenAI-Format; der Modellaufruf wartet auf die vollständige Antwort |
+| Kein Streaming | `stream: true` → 422 im OpenAI-Format. **Nicht entschieden, sondern offen (D4):** ich hatte das am 2026-12-10 selbst als Nicht-Ziel (NZ8) gesetzt, ohne zu fragen. Frank hat es am selben Tag bemerkt; der Punkt steht jetzt als Frage D4 im SPEC |
 | Keine fremden Werkzeuge | `tools` wird abgelehnt (D1, E11) — ein fremdes Framework bekommt keine Werkzeugaufrufe zurück |
 | HS256 mit gemeinsamem Geheimnis | kein Schlüsselpaar, kein JWKS (ALT13); wer den Schlüssel kennt, kann jeden `sub` ausstellen |
 | Keine Ratenbegrenzung | gehört vor den Dienst (RIS11, RIS19) |

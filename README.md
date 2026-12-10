@@ -201,7 +201,8 @@ Rules the API enforces:
 
 - **No caller tools.** `tools`, `tool_choice` and `functions` are refused with 422; the facade
   returns finished answers, not tool calls.
-- **No streaming.** `stream: true` is refused with 422.
+- **No streaming (open decision, not a settled limit).** `stream: true` answers 422 today;
+  whether an SSE stream should be offered is still open.
 - **Sessions are file names.** A name with `/`, `\` or `..` is refused (422); the stored name is
   `http-<sub>-<name>`, at most 64 characters, so two token holders never share a transcript.
 - **Host check.** A `Host` header that does not match the bind pair answers 421 (DNS rebinding).

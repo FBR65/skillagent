@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 10 — ST1–ST6 und Stufe G sind gebaut, gepusht und belegt (`evidence/`); offen ist
-die Freigabe von ST7 (optionale HTTP-API, §4.4, §6.13). Für ST7 ist kein Code geschrieben.
+Status: Revision 11 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`). Offen
+ist nur die Frage D4 (Streaming über die Fassade); sie ist nicht entschieden und nicht gebaut.
 Datum: 2026-12-10
-Revision: 10 (die drei offenen Fragen von Frank bestätigt, ST7 freigegeben; E11, E12 neu)
+Revision: 11 (D4 neu: Streaming über die Fassade war nie gefragt und ist darum offen)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -58,7 +58,7 @@ Zwei Erfolgsmaßstäbe der Stufe, beide in der EVIDENCE:
 | NZ5 | Keine Änderung an der skiLL.Md-Bibliothek | Fremdes Repository, nur lesend genutzt |
 | NZ6 | Kein TLS im Prozess | Dienst lauscht auf `127.0.0.1`; TLS gehört vor den Dienst (RIS11) |
 | NZ7 | `GetExtendedAgentCard` wird nicht implementiert | Die Card ist statisch und vollständig öffentlich; die Methode aus Q4 wird nicht gebraucht. Ein Aufruf antwortet `-32004` (R76) |
-| NZ8 | Keine Streaming-Antwort über die Fassade (`stream: true`) | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (bekannte Grenze, README); ein SSE-Strom müsste eine Zwischenform erfinden. `stream: true` → 422 mit deutschem Hinweis im OpenAI-Fehlerformat (R94). `GET /v1/models` wird angeboten, `POST /v1/completions` und `POST /v1/embeddings` nicht (R93) |
+| NZ8 | **Offen (D4), von mir gesetzt, nie gefragt:** Streaming über die Fassade wird abgelehnt | Der Modellaufruf dieses Agenten wartet auf die vollständige Antwort (Grenze des Modell-Clients, `llm.py` nutzt keinen Strom). Ein `stream: true` bekommt deshalb heute 422. Ob stattdessen ein SSE-Strom angeboten werden soll — echt aus dem Modell oder erst nach Abschluss des Laufs —, ist **nicht entschieden** (§10.2). `GET /v1/models` wird angeboten, `POST /v1/completions` und `POST /v1/embeddings` nicht |
 | NZ9 | Keine Benutzerverwaltung (Registrierung, Rollen, Rechte je Werkzeug) | Frank hat JWT gewählt (E10): geprüft werden Signatur, Ablauf und `sub`. Wer Rechte je Benutzer braucht, betreibt das vor dem Dienst |
 | NZ10 | Keine Änderung am Verhalten der bestehenden Wege durch `--http` | `serve` ohne den Schalter muss sich unverändert verhalten; die HTTP-API ist ein Zusatz, kein Umbau (R77, R82). „Unverändert" heißt **strukturgleich nach Entfernen flüchtiger Felder** (`id`, `contextId`, `statusTimestamp`, `artifactId`), nicht byte-gleich: diese Felder entstehen bei jedem Aufruf neu |
 | NZ11 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1: „werden nicht durchgereicht", E11) | Ein `tools`-Feld in der Anfrage wird abgelehnt (R85). Fremde Werkzeugschemata auszuführen hieße, beliebigen Code aus dem Rumpf gegen den Agenten zu richten (N3). Ein Durchreichen ist damit ausgeschlossen, nicht nur aufgeschoben |
@@ -271,7 +271,7 @@ Festlegungen, die nicht in Q6 stehen und deshalb hier entschieden sind:
 | `user` | Name der Sitzung; fehlt er, gilt `sub` aus dem JWT (R84) |
 | `model` | wird nicht ausgewertet; die Antwort nennt `skillagent`, weil das Modell aus der Konfiguration kommt |
 | `tools`, `tool_choice`, `functions` | 422 mit dem Hinweis, dass die Fassade keine fremden Werkzeuge ausführt (NZ11) |
-| `stream: true` | 422 mit dem Hinweis, dass dieser Agent nicht streamt (NZ8) |
+| `stream: true` | heute 422 mit dem Hinweis, dass dieser Agent nicht streamt; **offen (D4)** |
 | `max_tokens`, `temperature`, `n`, `stop` | werden angenommen und **ignoriert**; es gelten `max_tokens` und `temperature` aus §5. Die Antwort meldet in `usage` Nullen, weil dieser Agent keine Token zählt |
 | Werkzeugspur | nicht Teil der Antwort; sie steht im Werkzeugprotokoll der Sitzung (R20) |
 
@@ -521,7 +521,7 @@ Teil der Prüfung in R71 und R76.
 | N11 | Das Wiki ist die einzige Langzeitablage des Agenten; Sitzungen sind Protokoll, keine Wissensbasis |
 | N12 | Die HTTP-API ist optional: ohne `--http` startet alles wie zuvor; ohne installiertes FastAPI endet `--http` mit deutschem Hinweis und Exitcode 1, importiert aber nichts (R82) |
 | N13 | Die HTTP-API öffnet keinen neuen Schreibweg: ein schreibendes Werkzeug endet dort wie in jedem Serverbetrieb bei „wartet_freigabe" (R80, R84, §4.3) |
-| N14 | Die Fassade führt keine Werkzeuge des Aufrufers aus und streamt nicht; beide Punkte werden abgelehnt statt still ignoriert (R85, NZ8, NZ11) |
+| N14 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1, bestätigt) und streamt derzeit nicht (D4, offen); beide Punkte werden abgelehnt statt still ignoriert (R85, NZ8, NZ11) |
 | N15 | Ein JWT wird nur mit festgelegtem Algorithmus (HS256) und geprüfter Signatur angenommen; `sub` und `exp` werden geprüft (R81, R86) |
 | N16 | Ein Sitzungsname ist ein Dateiname: er wird abgebildet, gekürzt und mit einem Präfix je Weg versehen, bevor daraus ein Pfad wird (R87, R90, N3) |
 
@@ -584,7 +584,7 @@ Teil der Prüfung in R71 und R76.
 | E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 |
 | E7 | 2026-12-10 | MCP-Client selbst implementiert statt SDK-Client; SDK bleibt für den Server (ST5). Grund: der SDK-Client 2.3.0 setzt die geforderten Kopfzeilen nicht (gemessen, siehe §4) | §4, ALT4, §6.7 |
 | E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 |
-| E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade in NZ8 und NZ11 | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 |
+| E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade: NZ11 (D1, bestätigt) und NZ8 (D4, offen) | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 |
 | E10 | 2026-12-10 | Anmeldung an der HTTP-API mit **JWT** (Franks Antwort „bei Nutzung der FastAPI JWT"). Offen und als Vorschlag geführt: das Verfahren HS256 mit gemeinsamem Geheimnis sowie `api.jwt_subjects` und `skillagent token` (§10.2) | §4.4, §5, R81, R86, NZ9, N15, ALT12, ALT13, RIS18 |
 | E11 | 2026-12-10 | Die OpenAI-Fassade reicht `tools`, `tool_choice` und `functions` **nicht** durch; ein solches Feld wird mit 422 abgewiesen (D1: „tools werden nicht durchgereicht“) | §4.4, R85, NZ11, N14 |
 | E12 | 2026-12-10 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token`, Einschränkung über `api.jwt_subjects` (D2: „ich folge dem Vorschlag“) | §4.4, §5, R81, R86, N15 |
@@ -593,6 +593,7 @@ Teil der Prüfung in R71 und R76.
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
+| D4 | Streaming über die Fassade: `stream: true` heute 422 (NZ8). Soll ein SSE-Strom angeboten werden? | von mir gesetzt, nie gefragt. Drei Formen: **(a)** weiter ablehnen; **(b)** Strom erst nach dem Laufeende, jeder Textblock als `choices[0].delta` mit `[DONE]` — fremde Clients laufen, aber die Wartezeit bleibt; **(c)** echter Strom aus dem Modell — `llm.py` auf `stream: true` umbauen, Werkzeugschleife mit Strömen, deutlich mehr Arbeit und neue Tests | „D4 a", „D4 b" oder „D4 c" |
 | — | keine | Die drei Fragen vom 2026-12-10 sind beantwortet (E11, E12, §11) | Bau von ST7 kann beginnen |
 
 Stille ist keine Freigabe. Die drei Antworten vom 2026-12-10 lauten: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“.
@@ -705,6 +706,8 @@ Stille ist keine Freigabe.
 | 7 | 2026-12-10 | Franks Antworten eingearbeitet: **beides** (eigene Sicht und OpenAI-Fassade `/v1/chat/completions`, R84/R85, E9, NZ8/NZ11, N14, ALT10/ALT14, RIS17/RIS19) und **JWT** statt gemeinsamem Token (R81 neu, R86 Ausgabe, `api.jwt_secret`/`api.jwt_subjects`/`api.jwt_ttl_s`, `pyjwt`, E10, NZ9, N15, ALT12/ALT13, RIS18). ST7 von 7 auf 10 Anforderungen und von 2 auf 3,5 h |
 | 8 | 2026-12-10 | Fresh-Eyes-Runde 1 (1 Blocker, 11 Major, 3 Nit; `~/.hermes/reviews/skillagent/SPEC-2026-12-10-r1.md`) eingearbeitet: Sitzungsname als Dateiname (R87, N16, N3, RIS21), Statuszeile auf den Bauzustand, `cloud`-Messwert in §5.1, JWT in jedem Betrieb plus `Host`-Prüfung (R81, R88, RIS20), NZ2 präzisiert, Lauf im Arbeitsfaden (R89, `api.max_concurrent_runs`), `wartet_freigabe` einheitlich als `stop_reason` statt 409 (R80, §4.3), geschützte Pfade aufgezählt (R81), „strukturgleich" statt „byte-gleich" (NZ10, R77), Sitzungspräfix und gemeinsame Sperre (R90), Nutzen und Erfolgsmaßstab in §1.1, ST4 auf 18, §10.2 auf E1–E10, Codetabelle in §6.9. Der Befund „Maskierungsrest in R81" war ein Artefakt des Berichts, nicht des Dokuments |
 | 9 | 2026-12-10 | Fresh-Eyes-Runde 2 (1 Blocker, 3 Major, 4 Nit) eingearbeitet: JWT nur auf den FastAPI-Pfaden, A2A-Card und `/rpc` behalten `a2a.token` (R81, §4.4) — der Blocker; `--http` und `--mcp` schließen einander aus (R91); Sitzungsdatei an `sub` gebunden (R92, §4.4); Fassade mit `GET /v1/models` und OpenAI-Fehlerformat (R93, R94, NZ8); zweiter Erfolgsmaßstab mit dem `openai`-SDK (§1.1, §12.3); Routing-Block um die Fassade ergänzt; `mcp`-Begründung auf die Serverseite eingeschränkt; `--ttl` in Sekunden mit Vorrang vor `api.jwt_ttl_s`; Kürzung auf den fertigen Dateinamen bezogen. ST7 auf 18 Anforderungen und 5,5 h |
+| 10 | 2026-12-10 | Die drei Fragen beantwortet, E11 und E12 eingetragen, ST7 freigegeben und gebaut |
+| 11 | 2026-12-10 | Nach Franks Frage nach der Herkunft: NZ8 ist **keine Entscheidung**, sondern meine Setzung aus Revision 7 (beim Einarbeiten von „beides“). Als offene Frage D4 nachgetragen, mit drei baubaren Formen; `stream: true` → 422 bleibt heutiges Verhalten, bis du entschieden hast |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
