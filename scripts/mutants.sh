@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.." || exit 1
 
 run_mutant() {
     local name="$1" file="$2" old="$3" new="$4"
+    if ! git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
+        echo "FEHLER  $name (Datei ist nicht versioniert, Wiederherstellung waere unmoeglich)"
+        return 1
+    fi
     python3 - "$file" "$old" "$new" <<'PY'
 import sys, pathlib
 path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -28,6 +32,13 @@ PY
     git checkout -- "$file"
     rm -f /tmp/mut_$$.log
 }
+
+# Vor dem Lauf: Arbeitsbaum muss sauber sein, sonst ueberschreibt `git checkout`
+# eigene Aenderungen. Nach dem Lauf: `git status --porcelain` muss leer sein.
+if [ -n "$(git status --porcelain)" ]; then
+    echo "ABBRUCH: Arbeitsbaum ist nicht sauber. Erst committen, dann mutieren."
+    exit 1
+fi
 
 run_mutant "M1 Freigabe-Kontrolle entfernt" src/skillagent/tools.py \
     'if entry.writes and not self._approved(entry, args):' 'if False and entry.writes:'
@@ -56,3 +67,8 @@ run_mutant "M12 Sync ignoriert lokale Aenderungen" src/skillagent/skills.py \
     '    if status.strip():' '    if False:'
 run_mutant "M13 zweiter skill_load liefert den Text erneut" src/skillagent/skills.py \
     '        if name in bereits_geladen:' '        if False:'
+
+if [ -n "$(git status --porcelain)" ]; then
+    echo "WARNUNG: Arbeitsbaum nach dem Lauf nicht sauber"
+    git status --porcelain
+fi
