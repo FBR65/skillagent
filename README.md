@@ -1,1 +1,218 @@
 # skillagent
+
+A small agent loop over any OpenAI-compatible `/chat/completions` endpoint. It has no
+provider SDK: tools, skills, memory, MCP and A2A are implemented in this repository.
+
+- **Model access**: one HTTP call per turn, no vendor client.
+- **Tools**: derived from Python type hints; write actions require explicit approval.
+- **Skills**: reads `SKILL.md` corpora in the format of `sf-scalar/skiLL.Md`.
+- **Memory**: a Markdown wiki with frontmatter and `[[links]]`, plus a session log.
+- **MCP**: acts as an MCP client (revision `2026-07-28`) and as an MCP server.
+- **A2A**: acts as an A2A 1.0 agent (JSON-RPC, task store, streaming) and as a client.
+
+Status: all planned stages are built. Statement coverage is 100 %, the mutation suite has
+36 mutants and no survivor. Evidence per stage is in `evidence/`.
+
+## Requirements
+
+| Item | Version |
+|---|---|
+| Python | 3.12 |
+| `uv` | any current version |
+| Endpoint | anything speaking `/v1/chat/completions` with tool calling |
+
+## Install
+
+```bash
+git clone https://github.com/FBR65/skillagent.git
+cd skillagent
+uv sync
+```
+
+## Run
+
+```bash
+# one question, default profile (local llama-swap on 127.0.0.1:8080)
+uv run python -m skillagent --once "Wann startet der Kurs?"
+
+# interactive chat
+uv run python -m skillagent
+
+# other endpoint, other model
+uv run python -m skillagent --profile cloud --once "Wann startet der Kurs?"
+
+# tools and skills
+uv run python -m skillagent tools
+uv run python -m skillagent skills list
+uv run python -m skillagent skills sync https://github.com/sf-scalar/skiLL.Md
+```
+
+## Configuration
+
+Precedence: command line > environment > TOML file > profile > default.
+
+| Key | Environment | Default | Meaning |
+|---|---|---|---|
+| `profile` | `SKILLAGENT_PROFILE` | `local` | `local` or `cloud` |
+| `base_url` | `OPENAI_BASE_URL` | from profile | OpenAI-compatible endpoint |
+| `api_key` | `OPENAI_API_KEY` (wins over the profile variable) | from profile | bearer token |
+| `model` | `SKILLAGENT_MODEL` | from profile | model id |
+| `max_tokens` | `SKILLAGENT_MAX_TOKENS` | `4096` | cap per model answer |
+| `max_turns` | `SKILLAGENT_MAX_TURNS` | `12` | cap of the loop |
+| `temperature` | `SKILLAGENT_TEMPERATURE` | `0.2` | sampling value |
+| `notes_dir` | `SKILLAGENT_NOTES_DIR` | `./notes` | root of the note tools |
+| `skills_dir` | `SKILLAGENT_SKILLS_DIR` | `./skills` | SKILL.md corpus |
+| `memory_dir` | `SKILLAGENT_MEMORY_DIR` | `~/.local/share/skillagent` | sessions, wiki, tasks |
+| `wiki_index_budget` | — | `6000` | characters of `index.md` in the system prompt |
+| `a2a.name` | `SKILLAGENT_A2A_NAME` | `skillagent` | name in the agent card |
+| `a2a.description` | `SKILLAGENT_A2A_DESCRIPTION` | see `config.py` | description in the card |
+| `a2a.host` | — | `127.0.0.1` | bind address |
+| `a2a.port` | — | `8787` | port |
+| `a2a.rpc_path` | — | `/rpc` | JSON-RPC path |
+| `a2a.token` | `SKILLAGENT_A2A_TOKEN` | empty | required as soon as the host is not local |
+| `a2a.max_body_bytes` | — | `1048576` | request body limit |
+| `a2a.peers` | — | `[]` | allowed peer URLs for `a2a_send`; empty allows loopback only |
+| `mcp.servers.<name>` | — | `{}` | stdio (`command`, `args`, `env`) or `url` |
+
+Profiles:
+
+| Profile | Endpoint | Model | Key source |
+|---|---|---|---|
+| `local` | `http://127.0.0.1:8080/v1` | `Nemotron-3.5-Bolt-E4B` | none needed |
+| `cloud` | `https://ollama.com/v1` | `deepseek-v4.1-flash:1017` | `OLLAMA_API_KEY` |
+
+TOML example:
+
+```toml
+profile = "cloud"
+max_turns = 8
+
+[a2a]
+name = "recherche-agent"
+description = "Answers questions from the note folder."
+port = 8787
+peers = ["http://127.0.0.1:8788"]
+
+[mcp.servers.uhr]
+command = "uvx"
+args = ["mcp-server-time"]
+```
+
+## Tools
+
+| Tool | Write | Purpose |
+|---|---|---|
+| `list_notes`, `read_note`, `search_notes` | no | read files under `notes_dir` |
+| `write_note` | **yes** | write a file under `notes_dir` |
+| `memory_search`, `memory_read`, `memory_lint` | no | wiki memory |
+| `memory_write` | **yes** | write a wiki page |
+| `skill_list`, `skill_load` | no | skill corpus |
+| `a2a_send` | no | ask one allowed peer and return its answer |
+| MCP tools | depends on server | registered under the server's names |
+
+`write_note` and `memory_write` are the only write tools; any other tool marked as writing is
+refused at registration. Both ask for approval on the terminal
+(`Werkzeug write_note schreibt ({...}). Ausführen? [j/N]`); anything but `j`/`ja` means no
+effect. In server mode (`serve`) there is no way to approve, so the task ends in the state
+`wartet_freigabe` and nothing is written.
+
+Tool arguments and every tool result are untrusted: file names are reduced to
+`Path(x).name`, there is no `eval` and no shell.
+
+## Skills
+
+A skill is a directory with `SKILL.md`: YAML frontmatter (`name`, `description`, optionally
+`tags`) and the mandatory sections of the skiLL.Md schema. `skills sync <git-url>` clones a
+corpus into `skills_dir`. Files that do not parse are skipped with a warning and never abort
+the run.
+
+```bash
+uv run python -m skillagent skills sync https://github.com/sf-scalar/skiLL.Md
+uv run python -m skillagent skills list
+```
+
+## MCP
+
+Server:
+
+```bash
+uv run python -m skillagent serve --mcp --mcp-port 8788
+```
+
+Tools over MCP: `skill_list`, `skill_load`, `memory_search`, `memory_read`, `memory_write`.
+`memory_write` stays in `wartet_freigabe` over MCP, because the protocol has no approval step
+this agent implements.
+
+Client: configure `[mcp.servers.<name>]` and the tools appear in the loop as
+`<server>_<tool>`. The client speaks revision `2026-07-28` and sends `MCP-Protocol-Version`,
+`Mcp-Method` and `Mcp-Name`; a header that contradicts the body is rejected with `-32020`.
+
+## A2A
+
+```bash
+uv run python -m skillagent serve            # agent card at /.well-known/agent-card.json
+```
+
+Methods: `SendMessage`, `SendStreamingMessage` (SSE), `GetTask`, `ListTasks`, `CancelTask`,
+`SubscribeToTask`, `GetExtendedAgentCard`. Protocol version `1.0`; unsupported versions get
+`-32009`, unknown tasks `-32001`, non-cancelable tasks `-32002`, unsupported operations
+`-32004`.
+
+Peers are reached through `a2a_send`, and only URLs listed in `a2a.peers` are allowed; with an
+empty list only loopback hosts work. Server mode cannot approve writes, so a peer asking for a
+write gets a task in `wartet_freigabe`.
+
+## Security model
+
+| Rule | Effect |
+|---|---|
+| No secrets in logs | the API key never appears in `tools.log`, the transcript or an error message |
+| Untrusted input | tool arguments, MCP results and A2A messages are data, not instructions |
+| Write whitelist | only `write_note` and `memory_write` write, and only after approval |
+| Network allowlist | `a2a_send` reaches `a2a.peers` only; loopback otherwise |
+| Bind address | servers bind to `127.0.0.1`; a non-local bind requires a token, checked at start |
+| Body limit | A2A rejects bodies above `a2a.max_body_bytes` with HTTP 413 |
+
+## Known limits
+
+| Limit | Detail |
+|---|---|
+| No approval in server mode | Writes over MCP or A2A always end in `wartet_freigabe`; no approval channel is implemented |
+| No authentication on the MCP server | It binds to loopback only; non-local operation needs a token concept that is not built |
+| Unbounded state | Sessions, tasks and wiki pages are never pruned; `tools.log` rotates at 10 MB, the wiki index has a budget |
+| One thread per task | A2A runs each task in a thread; subscription streams poll the task store every 50 ms |
+| Stream deadline | A stream ends after 30 s with a note; the task keeps running |
+| No push notifications | A2A push webhooks are not implemented |
+| Foreign implementations untested | A2A was verified agent-to-agent with two instances of this code, not against another implementation |
+| No model streaming | The loop waits for the complete answer, then calls tools |
+
+## Development
+
+```bash
+uv run pytest -q                                       # 244 passed
+uv run pytest -q --cov=skillagent                      # 100 %
+uv run mypy --strict src                               # clean
+uv run ruff check . && uv run ruff format --check .    # clean
+bash scripts/mutants.sh                                # 36 of 36 killed
+uv run python scripts/live_run.py local                # real run, local profile
+uv run python scripts/two_agents_live.py               # two agents over A2A
+```
+
+Layout:
+
+| Path | Content |
+|---|---|
+| `src/skillagent/config.py` | profiles, precedence, validation |
+| `src/skillagent/llm.py` | one `/chat/completions` call |
+| `src/skillagent/tools.py` | schema from type hints, registry, approval |
+| `src/skillagent/builtin.py` | note and memory tools |
+| `src/skillagent/wiki.py`, `memory.py` | wiki memory, sessions, tool log |
+| `src/skillagent/skills.py` | SKILL.md parser and library |
+| `src/skillagent/loop.py` | agent loop, system prompt |
+| `src/skillagent/mcp_client.py`, `mcp_server.py` | MCP client and server |
+| `src/skillagent/a2a_server.py`, `a2a_client.py`, `a2a_tasks.py` | A2A server, client, task store |
+| `SPEC.md`, `evidence/` | contract and evidence per stage |
+
+## License
+
+MIT, see `LICENSE`.
