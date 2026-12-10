@@ -505,4 +505,6 @@ Stille ist keine Freigabe.
 | 4 | 2026-12-10 | E1–E6 eingearbeitet: Gedächtnis als Wiki (§4.2, R22–R27, R67, R68, N11, ALT7), A2A-Streaming als Stufe 6 (R70–R73), Modellprofile mit Messung (§5.1, R69, RIS12, ALT8), Interop gegen den offiziellen `a2a`-Client (R66, RIS3 geschlossen), MCP-Server-Werkzeugliste auf Wiki-Namen umgestellt (R42, R59) |
 | 5 | 2026-12-10 | Fresh-Eyes-Runde 2 eingearbeitet (8 Befunde): Liste der freigabepflichtigen Werkzeuge (§4.3, R75), R23 mit Freigabe als Testvorbedingung, N3 gegen R53 abgegrenzt und SSRF-Risiko (RIS13, R74, `a2a.peers`), Stufenzählung ST1 auf 31 und ST4 auf 17, §10.2 auf sechs Entscheidungen, Schlüsselauflösung je Profil (§5, §5.1, R01, R02), R66 in drei reproduzierbare Teile, `a2a-serve` mit Quelle (§12.2, §12.3), RIS1-Verweis auf R12/R13, `GetExtendedAgentCard` als NZ7 mit R76 |
 
-Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): offen.
+Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
+echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
+Messung: `scripts/measure_corpus.py` gegen einen Klon von `sf-scalar/skiLL.Md`.
