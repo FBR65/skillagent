@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -49,7 +50,7 @@ def _parser() -> argparse.ArgumentParser:
         description="Kleiner Agent über jeden OpenAI-kompatiblen Endpunkt.",
         add_help=True,
     )
-    parser.add_argument("befehl", nargs="?", choices=["chat", "tools", "skills", "serve"])
+    parser.add_argument("befehl", nargs="?", choices=["chat", "tools", "skills", "serve", "token"])
     parser.add_argument("unterbefehl", nargs="?", choices=["list", "sync"])
     parser.add_argument("ziel", nargs="?", help="URL für skills sync.")
     parser.add_argument("--once", metavar="FRAGE", help="Eine Frage beantworten und beenden.")
@@ -58,6 +59,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--session", default="default", help="Name der Sitzung.")
     parser.add_argument("--config", help="Pfad zur TOML-Datei.")
     parser.add_argument("--mcp", action="store_true", help="MCP-Server statt A2A-Server starten.")
+    parser.add_argument(
+        "--http", action="store_true", help="HTTP-API (FastAPI) zusätzlich zum A2A-Server starten."
+    )
+    parser.add_argument("--subject", help="Name (sub) für das auszugebende JWT.")
+    parser.add_argument("--ttl", type=int, help="Gültigkeitsdauer des JWT in Sekunden.")
     parser.add_argument("--mcp-port", type=int, default=8788, help="Port des MCP-Servers.")
     return parser
 
@@ -74,6 +80,9 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "ziel": args.ziel,
         "mcp": bool(args.mcp),
         "mcp_port": int(args.mcp_port),
+        "http": bool(args.http),
+        "subject": args.subject,
+        "ttl": args.ttl,
     }
     if args.profile:
         out["profile"] = args.profile
@@ -181,9 +190,33 @@ def _skills_command(args: dict[str, Any], config: AgentConfig) -> int:
 
 
 def _serve(
-    config: AgentConfig, *, runner: Any | None = None, mcp: bool = False, mcp_port: int = 8788
+    config: AgentConfig,
+    *,
+    runner: Any | None = None,
+    mcp: bool = False,
+    mcp_port: int = 8788,
+    http: bool = False,
 ) -> int:
-    """Run the A2A server, or the MCP server with `mcp=True`."""
+    """Run the A2A server, the MCP server (`mcp=True`) or the HTTP API (`http=True`)."""
+    if mcp and http:
+        raise ConfigError(
+            "Die Schalter --mcp und --http lassen sich nicht verbinden: --mcp startet den "
+            "MCP-Server statt des A2A-Servers, --http baut auf dem A2A-Server auf. "
+            "Starte zwei Prozesse auf verschiedenen Ports."
+        )
+    if http:
+        from skillagent.api import ApiUnavailable, build_app
+
+        try:
+            app = build_app(config)
+        except ApiUnavailable as fehler:
+            print(str(fehler), file=sys.stderr)
+            return 1
+        print(f"HTTP-API: http://{config.a2a_host}:{config.a2a_port}/chat")
+        print(f"OpenAPI:  http://{config.a2a_host}:{config.a2a_port}/docs")
+        laufen_http = runner or _uvicorn_run
+        laufen_http(app, config.a2a_host, config.a2a_port)
+        return 0
     if mcp:
         from skillagent import mcp_server
 
@@ -217,6 +250,36 @@ def _serve(
     return 0
 
 
+def _token_command(config: AgentConfig, subject: str, ttl: int | None) -> int:
+    """Print one HS256 token (R86)."""
+    if not config.api_jwt_secret:
+        print(
+            "Kein Schlüssel: Setze SKILLAGENT_API_JWT_SECRET ([api] jwt_secret).",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        import jwt
+    except ImportError:
+        print("PyJWT ist nicht installiert: uv sync --extra http", file=sys.stderr)
+        return 1
+    if len(config.api_jwt_secret) < 32:
+        print(
+            "Warnung: Der Schlüssel ist kürzer als 32 Zeichen; HS256 empfiehlt mindestens "
+            "32 Byte. Nutze einen längeren Wert.",
+            file=sys.stderr,
+        )
+    gueltig = int(ttl if ttl is not None else config.api_jwt_ttl_s)
+    print(
+        jwt.encode(
+            {"sub": subject, "exp": int(time.time()) + gueltig},
+            config.api_jwt_secret,
+            algorithm="HS256",
+        )
+    )
+    return 0
+
+
 def _uvicorn_run(app: Any, host: str, port: int) -> None:
     """Start uvicorn (separate function so tests can replace it)."""
     import uvicorn
@@ -228,6 +291,17 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
     """Entry point."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
 
+    if args["befehl"] == "token":
+        try:
+            config = _config_from(args)
+        except ConfigError as exc:
+            print(f"Konfigurationsfehler: {exc}", file=sys.stderr)
+            return 1
+        if not args["subject"]:
+            print("Aufruf: skillagent token --subject <name> [--ttl <sekunden>]", file=sys.stderr)
+            return 2
+        return _token_command(config, args["subject"], args["ttl"])
+
     if args["befehl"] in {"skills", "tools", "serve"}:
         try:
             config = _config_from(args)
@@ -237,7 +311,16 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
         if args["befehl"] == "tools":
             return _tools_list(config)
         if args["befehl"] == "serve":
-            return _serve(config, mcp=args["mcp"], mcp_port=args["mcp_port"])
+            try:
+                return _serve(
+                    config,
+                    mcp=args["mcp"],
+                    mcp_port=args["mcp_port"],
+                    http=args["http"],
+                )
+            except ConfigError as exc:
+                print(f"Konfigurationsfehler: {exc}", file=sys.stderr)
+                return 1
         return _skills_command(args, config)
 
     if agent is None:

@@ -13,7 +13,6 @@ from pathlib import Path
 
 from skillagent.cli import build_agent
 from skillagent.config import load_config
-from skillagent.memory import ToolLogger
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAGE = "Wann startet der Kurs?"

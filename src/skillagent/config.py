@@ -32,6 +32,10 @@ A2A_KEYS: frozenset[str] = frozenset(
     {"name", "description", "host", "port", "rpc_path", "token", "max_body_bytes", "peers"}
 )
 
+API_KEYS: frozenset[str] = frozenset(
+    {"jwt_secret", "jwt_subjects", "jwt_ttl_s", "max_concurrent_runs", "max_body_bytes"}
+)
+
 
 @dataclass(frozen=True)
 class AgentConfig:
@@ -56,10 +60,19 @@ class AgentConfig:
     a2a_token: str
     a2a_max_body_bytes: int
     a2a_peers: tuple[str, ...]
+    api_jwt_secret: str = ""
+    api_jwt_subjects: tuple[str, ...] = ()
+    api_jwt_ttl_s: int = 3600
+    api_max_concurrent_runs: int = 4
+    api_max_body_bytes: int = 1048576
     mcp_servers: tuple[dict[str, Any], ...] = ()
 
 
-VALID_KEYS: frozenset[str] = frozenset(f.name for f in fields(AgentConfig)) | {"a2a", "mcp"}
+VALID_KEYS: frozenset[str] = frozenset(f.name for f in fields(AgentConfig)) | {
+    "a2a",
+    "api",
+    "mcp",
+}
 
 ENV_MAP: dict[str, str] = {
     "SKILLAGENT_PROFILE": "profile",
@@ -75,10 +88,21 @@ ENV_MAP: dict[str, str] = {
     "SKILLAGENT_A2A_TOKEN": "a2a_token",
     "SKILLAGENT_A2A_NAME": "a2a_name",
     "SKILLAGENT_A2A_DESCRIPTION": "a2a_description",
+    "SKILLAGENT_API_JWT_SECRET": "api_jwt_secret",
+    "SKILLAGENT_API_JWT_TTL_S": "api_jwt_ttl_s",
 }
 
 _INT_KEYS = frozenset(
-    {"max_tokens", "max_turns", "wiki_index_budget", "a2a_port", "a2a_max_body_bytes"}
+    {
+        "max_tokens",
+        "max_turns",
+        "wiki_index_budget",
+        "a2a_port",
+        "a2a_max_body_bytes",
+        "api_jwt_ttl_s",
+        "api_max_concurrent_runs",
+        "api_max_body_bytes",
+    }
 )
 _FLOAT_KEYS = frozenset({"temperature"})
 _PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir"})
@@ -102,7 +126,7 @@ def _coerce(key: str, value: Any) -> Any:
             raise ConfigError(f"Schlüssel {key!r} braucht eine Zahl, bekam {value!r}") from exc
     if key in _PATH_KEYS:
         return Path(str(value)).expanduser()
-    if key == "a2a_peers":
+    if key in {"a2a_peers", "api_jwt_subjects"}:
         if isinstance(value, str):
             return tuple(part.strip() for part in value.split(",") if part.strip())
         return tuple(str(part) for part in value)
@@ -156,6 +180,16 @@ def _read_toml(path: Path) -> dict[str, Any]:
                         f"Unbekannter Schlüssel in [a2a]: {sub!r}. Erlaubt: {erlaubt_a2a}"
                     )
                 flat[f"a2a_{sub}"] = sub_value
+        elif key == "api":
+            if not isinstance(value, dict):
+                raise ConfigError("Der Abschnitt [api] muss eine Tabelle sein")
+            for sub, sub_value in value.items():
+                if sub not in API_KEYS:
+                    erlaubt_api = ", ".join(sorted(API_KEYS))
+                    raise ConfigError(
+                        f"Unbekannter Schlüssel in [api]: {sub!r}. Erlaubt: {erlaubt_api}"
+                    )
+                flat[f"api_{sub}"] = sub_value
         elif key == "mcp":
             if not isinstance(value, dict) or "servers" not in value:
                 raise ConfigError(
@@ -229,6 +263,11 @@ def load_config(
         "a2a_token": "",
         "a2a_max_body_bytes": 1048576,
         "a2a_peers": (),
+        "api_jwt_secret": "",
+        "api_jwt_subjects": (),
+        "api_jwt_ttl_s": 3600,
+        "api_max_concurrent_runs": 4,
+        "api_max_body_bytes": 1048576,
         "mcp_servers": (),
     }
     values.update({k: v for k, v in merged.items() if k in values})
@@ -282,6 +321,11 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         a2a_token=str(values["a2a_token"]),
         a2a_max_body_bytes=int(values["a2a_max_body_bytes"]),
         a2a_peers=tuple(peers),
+        api_jwt_secret=str(values["api_jwt_secret"]),
+        api_jwt_subjects=tuple(values["api_jwt_subjects"]),
+        api_jwt_ttl_s=int(values["api_jwt_ttl_s"]),
+        api_max_concurrent_runs=int(values["api_max_concurrent_runs"]),
+        api_max_body_bytes=int(values["api_max_body_bytes"]),
         mcp_servers=tuple(values["mcp_servers"]),
     )
 

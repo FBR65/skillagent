@@ -139,3 +139,12 @@ run_mutant "M35 Kartenname ist der Host" src/skillagent/a2a_server.py \
     '            "name": self.config.a2a_name,' '            "name": self.config.a2a_host,'
 run_mutant "M36 Erstes Stream-Ereignis fehlt" src/skillagent/a2a_server.py \
     '        yield sende({"task": first_doc})' '        pass'
+run_mutant "M37 JWT ohne Ablaufpruefung" src/skillagent/api.py \
+    '        daten = jwt.decode(token, secret, algorithms=["HS256"], options={"require": ["exp"]})' \
+    '        daten = jwt.decode(token, secret, algorithms=["HS256"], options={"verify_exp": False})'
+run_mutant "M38 Sitzung ohne sub" src/skillagent/api.py \
+    '    sub_teil = _clean(sub)[:24] or "anon"' '    sub_teil = "anon"'
+run_mutant "M39 fremde Werkzeuge werden durchgereicht" src/skillagent/api.py \
+    '        for verboten in ("tools", "tool_choice", "functions"):' '        for verboten in ():'
+run_mutant "M40 Host-Pruefung aus" src/skillagent/api.py \
+    '        if host not in erlaubt:' '        if False:'

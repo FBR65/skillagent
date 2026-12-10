@@ -15,6 +15,12 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.optional-dependencies]
+http = [
+    "fastapi>=0.115",
+    "pyjwt>=2.9",
+]
+
 [project.scripts]
 skillagent = "skillagent.cli:main"
 
@@ -28,6 +34,7 @@ dev = [
     "hypothesis>=6.100",
     "mutmut>=2.5",
     "types-pyyaml>=6.0.12.20261206",
+    "openai>=1.40",
 ]
 
 [build-system]
