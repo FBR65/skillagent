@@ -24,7 +24,7 @@ PY
         git checkout -- "$file"
         return
     fi
-    if uv run pytest -q >/tmp/mut_$$.log 2>&1; then
+    if uv run pytest -q -x >/tmp/mut_$$.log 2>&1; then
         echo "UEBERLEBT  $name"
     else
         echo "GETOETET   $name  ($(grep -cE '^(FAILED|ERROR)' /tmp/mut_$$.log) Tests)"
