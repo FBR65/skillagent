@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 15 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 16 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 (Streaming, R95–R107) ist **nicht** gebaut; es fehlt allein die Freigabe.
 Datum: 2026-12-10
-Revision: 15 (Runde-4-Befunde: Feldschema, Endzustände, Fristen, Ereigniskatalog)
+Revision: 16 (Runde-5-Befunde: Frist als Endzustand, Status-Ereignis je Weg, 429 je Weg)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -519,14 +519,14 @@ Teil der Prüfung in R71 und R76.
 | ID | Prüfung | Stufe |
 |---|---|---|
 | R95 | `llm.py` liest den OpenAI-Strom (`stream: true`): Textstücke kommen als `choices[0].delta.content`, Werkzeugaufrufe als `delta.tool_calls` mit `index`, `id`, `function.name` und Bruchstücken von `arguments`, die zusammengesetzt werden; `finish_reason` beendet den Zug. Ein Test gegen einen aufgezeichneten Strom prüft Reihenfolge und Zusammensetzung | ST8 |
-| R96 | `POST /v1/chat/completions` mit `stream: true` antwortet `text/event-stream`; jedes Ereignis ist `data: {"id","object":"chat.completion.chunk","created","model","choices":[{"index":0,"delta":…,"finish_reason":…}]}` — **Ausnahme:** das Fehlerereignis aus R99 sowie die Lebenszeichen (`: ping`, kein `data:`). Den Strom beendet `data: [DONE]`. `delta` trägt zuerst `{"role":"assistant"}`, dann Textstücke, am Ende `finish_reason` (`stop`, `max_turns`, `wartet_freigabe`); Zwischenzüge mit Werkzeugaufrufen tragen `finish_reason: "tool_calls"` | ST8 |
+| R96 | `POST /v1/chat/completions` mit `stream: true` antwortet `text/event-stream`; jedes Ereignis ist `data: {"id","object":"chat.completion.chunk","created","model","choices":[{"index":0,"delta":…,"finish_reason":…}]}` — **Ausnahme:** das Fehlerereignis aus R99 sowie die Lebenszeichen (`: ping`, kein `data:`). Den Strom beendet `data: [DONE]`. `delta` trägt zuerst `{"role":"assistant"}`, dann Textstücke, am Ende `finish_reason` (`stop`, `max_turns`, `wartet_freigabe`, `frist`); Zwischenzüge mit Werkzeugaufrufen tragen `finish_reason: "tool_calls"`. **Unter Last** (R103) sendet die Fassade nur Lebenszeichen, kein Statusereignis | ST8 |
 | R97 | Der Strom sendet mindestens alle `api.stream_ping_s` Sekunden ein Lebenszeichen (`: ping`), auch wenn das Modell gerade nichts liefert; der Kopf trägt `X-Accel-Buffering: no` und `Cache-Control: no-cache` | ST8 |
 | R98 | Ein Zug, der Werkzeuge verlangt, wird vollständig ausgeführt: Werkzeugtexte erscheinen **nicht** als Assistententext im Strom, die Werkzeugspur steht danach im Protokoll (R20); der Strom endet mit der Antwort des letzten Zuges. **Präambeltext** eines solchen Zuges (Text vor den `tool_calls`) wird **nicht** als `token` gesendet; er steht in der Sitzung. `finish_reason` trägt im Strom nur der letzte Zug den Endwert | ST8 |
-| R99 | Echte Fehler nach dem ersten Byte (Modellfehler, Ausnahme, Frist) enden mit `data: {"error":{"message":…,"type":…,"code":…}}` und danach `data: [DONE]`; der Statuscode bleibt 200, weil die Kopfzeilen schon gesendet sind. **`max_turns` und `wartet_freigabe` sind keine Fehler**, sondern Endzustände im `ende`-Ereignis (R106). Vor dem ersten Byte gilt weiter `LLMError` → 502 | ST8 |
+| R99 | Echte Fehler nach dem ersten Byte (**Modellfehler, Ausnahme, unerwarteter Abbruch**) enden mit `data: {"error":{"message":…,"type":…,"code":…}}` und danach `data: [DONE]`; der Statuscode bleibt 200, weil die Kopfzeilen schon gesendet sind. **`max_turns`, `wartet_freigabe` und `frist` sind keine Fehler**, sondern Endzustände (`finish_reason` in R96, `stop_reason` in R106). Vor dem ersten Byte gilt weiter `LLMError` → 502 | ST8 |
 | R100 | Ein Client, der den Strom abbricht, beendet den Lauf nicht hart: die Sitzung bleibt lesbar, ein zweiter Aufruf derselben Sitzung sieht die bisherigen Nachrichten (R22), und der Lauf endet ohne Ausnahme im Server | ST8 |
 | R101 | Ohne `stream` bleibt alles wie in R77–R94: gleiche Antwortform, gleiche Fehler, gleiche Abdeckung. `stream: true` durchläuft **vor dem ersten Byte dieselben Prüfungen** wie der JSON-Weg (R79 Rumpfgrenze, R81 JWT, R87 Sitzungsname, R88 `Host`); ein Verstoß endet mit dem Statuscode dieser Anforderung, ohne dass ein Strom geöffnet wird | ST8 |
 | R102 | Zeit bis zum ersten Byte und Lebenszeichen werden gemessen: gegen einen aufgezeichneten Strom, der 30 s schweigt, erreicht der Client innerhalb von `api.stream_ping_s` Sekunden ein Lebenszeichen; hinter einem puffernden Proxy kommen Textstücke einzeln an, nicht als ein Block. Werte in der EVIDENCE | ST8 |
-| R103 | Last und Frist: Ist `api.max_concurrent_runs` erreicht, wird die Verbindung **sofort** geöffnet, und der Strom beginnt mit Lebenszeichen und `status`-Ereignissen (Form und Position: R104/R96-Katalog); ein Aufrufer bekommt nie eine offene Verbindung ohne Byte. Mehr als `api.max_queued_streams` wartende Ströme werden sofort abgelehnt (429, Fehlerformat aus R94). Jeder Lauf endet spätestens nach `api.run_deadline_s` mit `stop_reason: "frist"` im `ende`-Ereignis. Tests mit `api.max_concurrent_runs = 1` und zwei Strömen sowie mit kleiner Frist | ST8 |
+| R103 | Last und Frist: Ist `api.max_concurrent_runs` erreicht, wird die Verbindung **sofort** geöffnet; `/chat` sendet `status`-Ereignisse (R104), die Fassade nur Lebenszeichen (R96) — ein Aufrufer bekommt nie eine offene Verbindung ohne Byte. Mehr als `api.max_queued_streams` wartende Ströme werden **vor** dem Öffnen abgelehnt: auf der Fassade 429 im OpenAI-Format (R94), auf `/chat` 429 mit deutschem `{"fehler":…}`; beide mit `Retry-After`. Jeder Lauf — Strom **und** JSON-Weg — endet spätestens nach `api.run_deadline_s`; im Strom als `stop_reason: "frist"`, auf dem JSON-Weg als 200 mit `stop_reason: "frist"` (R78, R84). Tests mit `api.max_concurrent_runs = 1` und zwei Strömen, mit kleiner Frist auf beiden Wegen und mit erreichter Warteschlange | ST8 |
 | R104 | `POST /chat` mit `stream: true` antwortet `text/event-stream` (Kopf wie R97); Ereigniskatalog, in dieser Reihenfolge: `data: {"typ":"status","text":…}` (null bis viele, **vor** `start`, während der Warteschlange aus R103), `data: {"typ":"start","sitzung":…}` (genau einmal), `data: {"typ":"token","text":…}` (null bis viele), `data: {"typ":"werkzeug",…}` (R105), `data: {"typ":"ende",…}` (genau einmal, letzter Datensatz), danach `data: [DONE]`. Ein Strom ohne `start` oder ohne `ende` gilt als Fehler | ST8 |
 | R105 | Werkzeugereignisse sind sichtbar: vor jedem Werkzeugaufruf `data: {"typ":"werkzeug","name":…,"phase":"start"}`, danach dasselbe mit `phase:"ende"` und `ok`; der Werkzeugtext erscheint **nicht** als `token`. Damit sieht der Aufrufer auch während einer langen Werkzeugkette Fortschritt (R97) | ST8 |
 | R106 | Das `ende`-Ereignis trägt, was die JSON-Antwort aus R78 trägt: `stop_reason`, `schritte`, `sitzung`, `werkzeuge` mit `name`, `ok`, `ms`; ein Aufrufer kann den Strom also ohne zweiten Aufruf auswerten | ST8 |
@@ -552,7 +552,7 @@ Teil der Prüfung in R71 und R76.
 | N14 | Die Fassade führt keine Werkzeuge des Aufrufers aus (D1, bestätigt) und streamt ab ST8 aus dem Modell (E13); beides wird klar geregelt statt still ignoriert (R85, R96) |
 | N15 | Ein JWT wird nur mit festgelegtem Algorithmus (HS256) und geprüfter Signatur angenommen; `sub` und `exp` werden geprüft (R81, R86) |
 | N16 | Ein Sitzungsname ist ein Dateiname: er wird abgebildet, gekürzt und mit einem Präfix je Weg versehen, bevor daraus ein Pfad wird (R87, R90, N3) |
-| N17 | Solange der Client liest, endet ein Strom nach dem ersten Byte mit einem Abschluss (`ende` bzw. `finish_reason`) und `[DONE]`; bei Client-Abbruch endet der Lauf ohne Ausnahme (R100) |
+| N17 | Solange der Client liest, endet ein Strom nach dem ersten Byte mit genau einem Abschluss — `ende` (`/chat`), `finish_reason` (Fassade) oder einem Fehlerereignis (`error` bzw. `typ:"fehler"`) — und danach `[DONE]`; bei Client-Abbruch endet der Lauf ohne Ausnahme (R100) |
 | N18 | Beide Ströme tragen denselben Inhalt: was das `ende`-Ereignis von `/chat` meldet, ist dasselbe, was die JSON-Antwort ohne `stream` liefert (R78, R106) |
 
 ## 8. Alternativen
@@ -728,7 +728,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 14) oder die gewünschten Änderungen je Abschnitt.
+1. Freigabe dieses SPEC (Revision 16) oder die gewünschten Änderungen je Abschnitt.
 2. Ob ST8 (Streaming, R95–R107) gebaut werden darf. ST1–ST7 und Stufe G sind gebaut, gepusht und
    belegt (`evidence/`); offen ist allein diese Freigabe.
 
@@ -753,6 +753,7 @@ Stille ist keine Freigabe.
 | 13 | 2026-12-10 | Runde 3 (1 Blocker, 5 Major, 4 Nit): Widerspruch R85/R94 gegen R96 aufgelöst (stream ist ab ST8 kein Fehler), `api.stream_ping_s` in §5, NZ8/N14/E9 auf den Stand von E13, N17 eingeschränkt und einsortiert, R101 um die Prüfungen vor dem Strom ergänzt, R99 trägt das Fehlerobjekt aus R94, R102 (Messung bis zum ersten Byte) und R103 (Last und sofort geöffnete Verbindung) neu, RIS25, §14 und Historie nachgezogen |
 | 14 | 2026-12-10 | Antwort „c“ auf die Streaming-Frage von `/chat`: `/chat` streamt ebenfalls, mit Werkzeugereignissen (§6.14 R104–R107), Invariante N18, E14, ALT17 |
 | 15 | 2026-12-10 | Runde 4 (1 Blocker, 6 Major, 2 Nit): Feldschema für `/chat` in §4.4 (Blocker), R79 darauf bezogen, `max_turns`/`wartet_freigabe` als Endzustände statt Fehler (R99), `stream: true` in R05 erlaubt, §4.4-Reste auf ST8 gezogen, Ereigniskatalog mit `status` und `[DONE]` (R104), Abschluss und Fehlerform vereinheitlicht (R96, R107), Frist `api.run_deadline_s` und `api.max_queued_streams` (R103, §5), Präambeltext und `finish_reason` geregelt (R98) |
+| 16 | 2026-12-10 | Runde 5 (1 Blocker, 2 Major, 3 Nit): „Frist" aus der Fehlerliste in R99 gestrichen und als Endzustand geführt, `frist` in die `finish_reason`-Liste (R96), Status-Ereignis ausdrücklich nur auf `/chat` (R96, R103), 429 je Weg (OpenAI-Objekt bzw. deutsches `fehler`), Frist gilt jetzt für Strom **und** JSON-Weg (R103), N17 um den Fehlerabschluss ergänzt, §14 auf Revision 16 |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
