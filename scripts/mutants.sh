@@ -181,3 +181,20 @@ run_mutant "M53 Fehler nach erstem Byte wird verschluckt" src/skillagent/api.py 
     '                if art_ereignis == "fehler":' '                if False:'
 run_mutant "M54 A2A-Lebenszeichen fehlen" src/skillagent/a2a_server.py \
     '            if time.monotonic() >= naechstes_ping:' '            if False:'
+run_mutant "M55 Erkennung folgt dem Ordnernamen" src/skillagent/skills.py \
+    '    if fehlend:' '    if False:'
+run_mutant "M56 Namensregel aus" src/skillagent/skills.py \
+    '    if not NAME_RULES.match(name):' '    if False:'
+run_mutant "M57 Beschreibungsgrenze aus" src/skillagent/skills.py \
+    '    if len(beschreibung) > 1024:' '    if False:'
+run_mutant "M58 keine Woerter aus der Beschreibung" src/skillagent/skills.py \
+    '        words=_woerter(f"{name} {beschreibung}"),' '        words=[],'
+run_mutant "M59 Hinweis auf scripts fehlt" src/skillagent/skills.py \
+    '        if skill.has_scripts:' '        if False:'
+run_mutant "M60 Katalog ohne Format" src/skillagent/skills.py \
+    '                f"{name} — {skill.format} — scripts: {programme} — {skill.description}"' \
+    '                f"{name} — {skill.description}"'
+run_mutant "M61 Fuellwoerter wieder erlaubt" src/skillagent/skills.py \
+    '        if len(w) >= 3 and w not in FUELLWOERTER and not w.isdigit()' '        if len(w) >= 3 and not w.isdigit()'
+run_mutant "M62 kein s-Abgleich" src/skillagent/skills.py \
+    '    return wort.endswith("s") and len(wort) > 3 and wort[:-1] in suche' '    return False'

@@ -1,0 +1,287 @@
+FF..FF.FF.FFFFFFF                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_r113_bad_names_are_refused[PDF-Processing-a-z0-9] ____________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse0')
+name = 'PDF-Processing', grund = 'a-z0-9'
+
+    @pytest.mark.parametrize(
+        ("name", "grund"),
+        [
+            ("PDF-Processing", "a-z0-9"),
+            ("-pdf", "Bindestrich"),
+            ("pdf--processing", "Bindestrich"),
+            ("x" * 65, "64"),
+        ],
+    )
+    def test_r113_bad_names_are_refused(tmp_path: Path, name: str, grund: str) -> None:
+        text = TOLERANT.replace("name: pdf-processing", f"name: {name}")
+>       with pytest.raises(SkillFormatError, match=grund):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: 'a-z0-9'
+E         Actual message: '/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse0/probe/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example'
+
+tests/test_skills_two_readers.py:127: AssertionError
+____________________ test_r115_no_sentence_without_scripts _____________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r115_no_sentence_without_0')
+
+    def test_r115_no_sentence_without_scripts(tmp_path: Path) -> None:
+        _schreibe(tmp_path, "ohne-skript", TOLERANT.replace("pdf-processing", "ohne-skript"))
+        lib = SkillLibrary(tmp_path)
+        lib.load()
+>       assert "startet keine Programme" not in lib.load_text("ohne-skript")
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_skills_two_readers.py:194: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <skillagent.skills.SkillLibrary object at 0x7cbaa4cf2e70>
+name = 'ohne-skript'
+
+    def load_text(self, name: str) -> str:
+        """Full SKILL.md text, prefixed with a warning line when needed (R34)."""
+>       skill = self._skills[name]
+                ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'ohne-skript'
+
+src/skillagent/skills.py:225: KeyError
+______________ test_r113_bad_names_are_refused[-pdf-Bindestrich] _______________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse1')
+name = '-pdf', grund = 'Bindestrich'
+
+    @pytest.mark.parametrize(
+        ("name", "grund"),
+        [
+            ("PDF-Processing", "a-z0-9"),
+            ("-pdf", "Bindestrich"),
+            ("pdf--processing", "Bindestrich"),
+            ("x" * 65, "64"),
+        ],
+    )
+    def test_r113_bad_names_are_refused(tmp_path: Path, name: str, grund: str) -> None:
+        text = TOLERANT.replace("name: pdf-processing", f"name: {name}")
+>       with pytest.raises(SkillFormatError, match=grund):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: 'Bindestrich'
+E         Actual message: '/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse1/probe/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example'
+
+tests/test_skills_two_readers.py:127: AssertionError
+________________ test_r113_broken_file_does_not_stop_the_corpus ________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_broken_file_does_not0')
+
+    def test_r113_broken_file_does_not_stop_the_corpus(tmp_path: Path) -> None:
+        _schreibe(tmp_path, "gut", TOLERANT)
+        _schreibe(tmp_path, "schlecht", "---\nname: SCHLECHT\ndescription: x\n---\n\nText\n")
+        lib = SkillLibrary(tmp_path)
+        geladen = lib.load()
+>       assert [s.name for s in geladen] == ["pdf-processing"]
+E       AssertionError: assert [] == ['pdf-processing']
+E         
+E         Right contains one more item: 'pdf-processing'
+E         Use -v to get more diff
+
+tests/test_skills_two_readers.py:148: AssertionError
+_________________ test_r112_free_body_uses_the_tolerant_reader _________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_free_body_uses_the_t0')
+
+    def test_r112_free_body_uses_the_tolerant_reader(tmp_path: Path) -> None:
+>       skill = parse_skill(_schreibe(tmp_path, "pdf-processing", TOLERANT))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_skills_two_readers.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_free_body_uses_the_t0/pdf-processing/SKILL.md')
+
+    def parse_skill(path: Path) -> Skill:
+        """Parse one SKILL.md (R28, R29)."""
+        pfad = Path(path)
+        text = pfad.read_text(encoding="utf-8")
+        kopf, body = _split(text, pfad)
+        name = str(kopf.get("name") or "").strip()
+        if not name:
+            raise SkillFormatError(f"{pfad}: Feld 'name' fehlt im Frontmatter")
+        abschnitte = _sections(body)
+        fehlend = [teil for teil in REQUIRED_SECTIONS if teil not in abschnitte]
+        if fehlend:
+>           raise SkillFormatError(f"{pfad}: Pflichtabschnitte fehlen: {', '.join(fehlend)}")
+E           skillagent.skills.SkillFormatError: /home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_free_body_uses_the_t0/pdf-processing/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example
+
+src/skillagent/skills.py:116: SkillFormatError
+____________________ test_r114_hint_uses_description_words _____________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r114_hint_uses_descriptio0')
+
+    def test_r114_hint_uses_description_words(tmp_path: Path) -> None:
+        """Ohne `triggers` und `tags` findet der Hinweis den Skill über seine Beschreibung."""
+        _schreibe(tmp_path, "pdf-processing", TOLERANT)
+        lib = SkillLibrary(tmp_path)
+        lib.load()
+>       assert lib.hint("Führe zwei PDF zusammen") == ["pdf-processing"]
+E       AssertionError: assert [] == ['pdf-processing']
+E         
+E         Right contains one more item: 'pdf-processing'
+E         Use -v to get more diff
+
+tests/test_skills_two_readers.py:160: AssertionError
+_________ test_r113_bad_names_are_refused[pdf--processing-Bindestrich] _________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse2')
+name = 'pdf--processing', grund = 'Bindestrich'
+
+    @pytest.mark.parametrize(
+        ("name", "grund"),
+        [
+            ("PDF-Processing", "a-z0-9"),
+            ("-pdf", "Bindestrich"),
+            ("pdf--processing", "Bindestrich"),
+            ("x" * 65, "64"),
+        ],
+    )
+    def test_r113_bad_names_are_refused(tmp_path: Path, name: str, grund: str) -> None:
+        text = TOLERANT.replace("name: pdf-processing", f"name: {name}")
+>       with pytest.raises(SkillFormatError, match=grund):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: 'Bindestrich'
+E         Actual message: '/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse2/probe/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example'
+
+tests/test_skills_two_readers.py:127: AssertionError
+_________________ test_r112_strict_body_uses_the_strict_reader _________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_strict_body_uses_the0')
+
+    def test_r112_strict_body_uses_the_strict_reader(tmp_path: Path) -> None:
+        skill = parse_skill(_schreibe(tmp_path, "streng", STRENG))
+>       assert skill.format == "skiLL.Md"
+               ^^^^^^^^^^^^
+E       AttributeError: 'Skill' object has no attribute 'format'
+
+tests/test_skills_two_readers.py:93: AttributeError
+_______________ test_r112_detection_is_by_content_not_by_folder ________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_detection_is_by_cont0')
+
+    def test_r112_detection_is_by_content_not_by_folder(tmp_path: Path) -> None:
+        """Derselbe Ordnername, einmal streng, einmal frei — der Leser folgt dem Inhalt."""
+        streng = parse_skill(_schreibe(tmp_path / "a", "gleich", STRENG))
+>       frei = parse_skill(_schreibe(tmp_path / "b", "gleich", TOLERANT))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_skills_two_readers.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_detection_is_by_cont0/b/gleich/SKILL.md')
+
+    def parse_skill(path: Path) -> Skill:
+        """Parse one SKILL.md (R28, R29)."""
+        pfad = Path(path)
+        text = pfad.read_text(encoding="utf-8")
+        kopf, body = _split(text, pfad)
+        name = str(kopf.get("name") or "").strip()
+        if not name:
+            raise SkillFormatError(f"{pfad}: Feld 'name' fehlt im Frontmatter")
+        abschnitte = _sections(body)
+        fehlend = [teil for teil in REQUIRED_SECTIONS if teil not in abschnitte]
+        if fehlend:
+>           raise SkillFormatError(f"{pfad}: Pflichtabschnitte fehlen: {', '.join(fehlend)}")
+E           skillagent.skills.SkillFormatError: /home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r112_detection_is_by_cont0/b/gleich/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example
+
+src/skillagent/skills.py:116: SkillFormatError
+_ test_r113_bad_names_are_refused[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-64] _
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse3')
+name = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+grund = '64'
+
+    @pytest.mark.parametrize(
+        ("name", "grund"),
+        [
+            ("PDF-Processing", "a-z0-9"),
+            ("-pdf", "Bindestrich"),
+            ("pdf--processing", "Bindestrich"),
+            ("x" * 65, "64"),
+        ],
+    )
+    def test_r113_bad_names_are_refused(tmp_path: Path, name: str, grund: str) -> None:
+        text = TOLERANT.replace("name: pdf-processing", f"name: {name}")
+>       with pytest.raises(SkillFormatError, match=grund):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: '64'
+E         Actual message: '/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_bad_names_are_refuse3/probe/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example'
+
+tests/test_skills_two_readers.py:127: AssertionError
+_______________ test_r115_load_names_the_missing_execution_path ________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r115_load_names_the_missi0')
+
+    def test_r115_load_names_the_missing_execution_path(tmp_path: Path) -> None:
+        _schreibe(tmp_path, "mit-skript", TOLERANT.replace("pdf-processing", "mit-skript"), scripts=True)
+        lib = SkillLibrary(tmp_path)
+        lib.load()
+>       text = lib.load_text("mit-skript")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_skills_two_readers.py:185: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <skillagent.skills.SkillLibrary object at 0x7cbaa4b329c0>
+name = 'mit-skript'
+
+    def load_text(self, name: str) -> str:
+        """Full SKILL.md text, prefixed with a warning line when needed (R34)."""
+>       skill = self._skills[name]
+                ^^^^^^^^^^^^^^^^^^
+E       KeyError: 'mit-skript'
+
+src/skillagent/skills.py:225: KeyError
+____________________ test_r113_long_description_is_refused _____________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_long_description_is_0')
+
+    def test_r113_long_description_is_refused(tmp_path: Path) -> None:
+        text = f"---\nname: lang\ndescription: {'x' * 1025}\n---\n\n# Text\n"
+>       with pytest.raises(SkillFormatError, match="1024"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: '1024'
+E         Actual message: '/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r113_long_description_is_0/probe/SKILL.md: Pflichtabschnitte fehlen: Purpose, When to use, When NOT to use, Inputs required, Workflow, Rules, Anti-patterns, Failure conditions, Validation checklist, Output format, Security considerations, Agent execution notes, Example'
+
+tests/test_skills_two_readers.py:139: AssertionError
+___________________ test_r116_list_names_format_and_scripts ____________________
+
+tmp_path = PosixPath('/home/speedy/.hermes/cache/scratch/pytest-of-speedy/pytest-3375/test_r116_list_names_format_an0')
+
+    def test_r116_list_names_format_and_scripts(tmp_path: Path) -> None:
+        _schreibe(tmp_path, "pdf-processing", TOLERANT, scripts=True)
+        _schreibe(tmp_path, "streng", STRENG)
+        lib = SkillLibrary(tmp_path)
+        lib.load()
+        katalog = lib.catalogue()
+>       zeile_pdf = [z for z in katalog.splitlines() if z.startswith("pdf-processing")][0]
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+tests/test_skills_two_readers.py:206: IndexError
+=========================== short test summary info ============================
+FAILED tests/test_skills_two_readers.py::test_r113_bad_names_are_refused[PDF-Processing-a-z0-9]
+FAILED tests/test_skills_two_readers.py::test_r115_no_sentence_without_scripts
+FAILED tests/test_skills_two_readers.py::test_r113_bad_names_are_refused[-pdf-Bindestrich]
+FAILED tests/test_skills_two_readers.py::test_r113_broken_file_does_not_stop_the_corpus
+FAILED tests/test_skills_two_readers.py::test_r112_free_body_uses_the_tolerant_reader
+FAILED tests/test_skills_two_readers.py::test_r114_hint_uses_description_words
+FAILED tests/test_skills_two_readers.py::test_r113_bad_names_are_refused[pdf--processing-Bindestrich]
+FAILED tests/test_skills_two_readers.py::test_r112_strict_body_uses_the_strict_reader
+FAILED tests/test_skills_two_readers.py::test_r112_detection_is_by_content_not_by_folder
+FAILED tests/test_skills_two_readers.py::test_r113_bad_names_are_refused[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-64]
+FAILED tests/test_skills_two_readers.py::test_r115_load_names_the_missing_execution_path
+FAILED tests/test_skills_two_readers.py::test_r113_long_description_is_refused
+FAILED tests/test_skills_two_readers.py::test_r116_list_names_format_and_scripts
+13 failed, 4 passed in 0.20s

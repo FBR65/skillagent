@@ -56,6 +56,9 @@ class Skill:
     sections: dict[str, str] = field(default_factory=dict)
     body: str = ""
     frontmatter: dict[str, Any] = field(default_factory=dict)
+    format: str = "skiLL.Md"
+    words: list[str] = field(default_factory=list)
+    has_scripts: bool = False
 
 
 def _split(text: str, path: Path) -> tuple[dict[str, Any], str]:
@@ -93,6 +96,133 @@ def _sections(body: str) -> dict[str, str]:
     return gefunden
 
 
+SCRIPTS_HINWEIS = (
+    "Dieser Skill enthält Programme unter scripts/; dieser Agent startet keine Programme (N3)."
+)
+"""Hinweis in `skill_load`, wenn ein Skill ausführbare Dateien mitbringt (R115)."""
+
+NAME_RULES = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+"""Agent Skills: nur `a-z0-9-`, kein `-` am Rand, kein `--` (R113)."""
+
+FUELLWOERTER = frozenset(
+    {
+        "aber",
+        "alle",
+        "auch",
+        "auf",
+        "aus",
+        "bei",
+        "das",
+        "dem",
+        "den",
+        "der",
+        "des",
+        "die",
+        "ein",
+        "eine",
+        "einer",
+        "für",
+        "ist",
+        "mit",
+        "nach",
+        "nicht",
+        "nur",
+        "oder",
+        "sind",
+        "über",
+        "und",
+        "von",
+        "werden",
+        "wird",
+        "zu",
+        "a",
+        "an",
+        "and",
+        "any",
+        "are",
+        "for",
+        "from",
+        "in",
+        "into",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "skill",
+        "skills",
+        "that",
+        "the",
+        "their",
+        "this",
+        "to",
+        "use",
+        "used",
+        "uses",
+        "when",
+        "whenever",
+        "with",
+        "work",
+        "working",
+        "works",
+    }
+)
+"""Häufige Füllwörter der `description`; sie dürfen keinen Hinweis auslösen (R114)."""
+
+
+def _woerter(text: str) -> list[str]:
+    """Trefferwörter aus Name und Beschreibung, ohne Füllwörter (R114)."""
+    roh = re.split(r"[^a-z0-9äöüß]+", text.casefold())
+    woerter = [w for w in roh if len(w) >= 3 and w not in FUELLWOERTER and not w.isdigit()]
+    gesehen: list[str] = []
+    for wort in woerter:
+        if wort not in gesehen:
+            gesehen.append(wort)
+    return gesehen
+
+
+def _passt(wort: str, suche: str) -> bool:
+    """Trifft `wort` den Text? Ein abschließendes `s` wird zusätzlich ohne `s` geprüft (R114)."""
+    if not wort:
+        return False
+    if wort in suche:
+        return True
+    return wort.endswith("s") and len(wort) > 3 and wort[:-1] in suche
+
+
+def _parse_tolerant(pfad: Path, kopf: dict[str, Any], body: str) -> Skill:
+    """Liest ein SKILL.md nach der Agent-Skills-Spezifikation (R113)."""
+    name = str(kopf.get("name") or "").strip()
+    if len(name) > 64:
+        raise SkillFormatError(f"{pfad}: 'name' ist länger als 64 Zeichen")
+    if not NAME_RULES.match(name):
+        raise SkillFormatError(
+            f"{pfad}: 'name' darf nur a-z0-9 enthalten, ohne Bindestrich am Rand "
+            f"und ohne doppelten Bindestrich: {name!r}"
+        )
+    beschreibung = str(kopf.get("description") or "").strip()
+    if len(beschreibung) > 1024:
+        raise SkillFormatError(f"{pfad}: 'description' ist länger als 1024 Zeichen")
+    ordner = pfad.parent
+    return Skill(
+        name=name,
+        description=beschreibung,
+        version=str((kopf.get("metadata") or {}).get("version") or ""),
+        path=pfad,
+        tags=_string_list(kopf.get("tags")),
+        triggers=_string_list(kopf.get("triggers")),
+        dangerous=bool(kopf.get("dangerous", False)),
+        requires_review=bool(kopf.get("requires_review", False)),
+        permissions=kopf.get("permissions") or {},
+        sections=_sections(body),
+        body=body,
+        frontmatter=kopf,
+        format="agent-skills",
+        words=_woerter(f"{name} {beschreibung}"),
+        has_scripts=(ordner / "scripts").is_dir(),
+    )
+
+
 def _string_list(value: Any) -> list[str]:
     """Normalise a frontmatter list."""
     if value is None:
@@ -113,7 +243,14 @@ def parse_skill(path: Path) -> Skill:
     abschnitte = _sections(body)
     fehlend = [teil for teil in REQUIRED_SECTIONS if teil not in abschnitte]
     if fehlend:
-        raise SkillFormatError(f"{pfad}: Pflichtabschnitte fehlen: {', '.join(fehlend)}")
+        # Kein strenger Rumpf: der tolerante Leser übernimmt, wenn name und description
+        # vollständig sind (R112, R113). Fehlt auch das, gilt der strenge Fehler.
+        if str(kopf.get("description") or "").strip():
+            return _parse_tolerant(pfad, kopf, body)
+        raise SkillFormatError(
+            f"{pfad}: Pflichtabschnitte fehlen: {', '.join(fehlend)}; "
+            f"auch 'description' fehlt, damit der tolerante Leser greifen könnte"
+        )
     return Skill(
         name=name,
         description=str(kopf.get("description") or "").strip(),
@@ -127,6 +264,13 @@ def parse_skill(path: Path) -> Skill:
         sections=abschnitte,
         body=body,
         frontmatter=kopf,
+        format="skiLL.Md",
+        words=_woerter(
+            " ".join(
+                [name, str(kopf.get("description") or "")] + _string_list(kopf.get("triggers"))
+            )
+        ),
+        has_scripts=(pfad.parent / "scripts").is_dir(),
     )
 
 
@@ -205,8 +349,8 @@ class SkillLibrary:
         treffer: list[str] = []
         for name in self.names():
             skill = self._skills[name]
-            woerter = [w.casefold() for w in skill.triggers + skill.tags]
-            if any(wort and wort in suche for wort in woerter):
+            woerter = [w.casefold() for w in skill.triggers + skill.tags + skill.words]
+            if any(_passt(wort, suche) for wort in woerter):
                 treffer.append(name)
             if len(treffer) >= limit:
                 break
@@ -217,13 +361,16 @@ class SkillLibrary:
         zeilen = []
         for name in self.names():
             skill = self._skills[name]
-            zeilen.append(f"{name} — {skill.description} — {', '.join(skill.triggers)}")
+            programme = "ja" if skill.has_scripts else "nein"
+            zeilen.append(f"{name} — {skill.format} — scripts: {programme} — {skill.description}")
         return "\n".join(zeilen)
 
     def load_text(self, name: str) -> str:
-        """Full SKILL.md text, prefixed with a warning line when needed (R34)."""
+        """Full SKILL.md text, prefixed with a warning line when needed (R34, R115)."""
         skill = self._skills[name]
         text = skill.path.read_text(encoding="utf-8")
+        if skill.has_scripts:
+            text = f"{text.rstrip()}\n\n{SCRIPTS_HINWEIS}\n"
         if skill.dangerous or skill.requires_review:
             return f"{WARNING_PREFIX}\n\n{text}"
         return text

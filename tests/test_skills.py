@@ -176,8 +176,19 @@ def test_r29_missing_frontmatter_names_the_file(tmp_path: Path) -> None:
     assert "SKILL.md" in str(err.value)
 
 
-def test_r29_missing_section_is_reported(tmp_path: Path) -> None:
+def test_r29_missing_section_switches_to_the_tolerant_reader(tmp_path: Path) -> None:
+    """Fehlt ein Abschnitt, aber `description` ist da, gilt der tolerante Leser (R112)."""
     text = SCHEMA_SKILL.replace("## Example", "## Beispiel")
+    path = _write(tmp_path / "SKILL.md", text)
+    skill = parse_skill(path)
+    assert skill.format == "agent-skills"
+
+
+def test_r29_missing_section_without_description_is_an_error(tmp_path: Path) -> None:
+    """Ohne `description` greift auch der tolerante Leser nicht (R113)."""
+    text = SCHEMA_SKILL.replace("## Example", "## Beispiel").replace(
+        "description: Entwirft REST-Schnittstellen mit stabilen Pfaden und Fehlercodes\n", ""
+    )
     path = _write(tmp_path / "SKILL.md", text)
     with pytest.raises(SkillFormatError) as err:
         parse_skill(path)
@@ -230,8 +241,8 @@ def test_r31_catalogue_names_description_triggers_only(tmp_path: Path) -> None:
     library.load()
     text = library.catalogue()
     assert text.strip() == (
-        "api-design-rest — Entwirft REST-Schnittstellen mit stabilen Pfaden und "
-        "Fehlercodes — rest api, http, endpoints"
+        "api-design-rest — skiLL.Md — scripts: nein — Entwirft REST-Schnittstellen mit "
+        "stabilen Pfaden und Fehlercodes"
     )
     assert "Purpose" not in text
     assert len(text) < 4000
