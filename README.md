@@ -133,10 +133,26 @@ Tool arguments and every tool result are untrusted: file names are reduced to
 
 ## Skills
 
-A skill is a directory with `SKILL.md`: YAML frontmatter (`name`, `description`, optionally
-`tags`) and the mandatory sections of the skiLL.Md schema. `skills sync <git-url>` clones a
-corpus into `skills_dir`. Files that do not parse are skipped with a warning and never abort
-the run.
+A skill is a directory with `SKILL.md`. Two readers exist, and the reader follows the content
+(R112):
+
+| Body | Reader | `format` |
+|---|---|---|
+| all 13 skiLL.Md sections | strict | `skiLL.Md` |
+| anything else, with `name` and `description` | tolerant (Agent Skills) | `agent-skills` |
+| neither | skipped with a reason | — |
+
+The tolerant reader checks `name` (1–64, `a-z0-9-`, no leading/trailing or double hyphen) and
+`description` (1–1024) and keeps `license`, `compatibility`, `metadata` and `allowed-tools`
+unread. Skills without `triggers`/`tags` are found through words from their description.
+`skill_list` shows the format and whether the folder carries `scripts/`.
+
+**Skills are instructions, not programs.** `scripts/`, `references/` and `assets/` are never read
+or started; `skill_load` says so when a folder carries `scripts/`. A skill whose steps use the
+eleven tools works; one that needs a shell or a program does not (R115, R117, N3).
+
+`skills sync <git-url>` clones a corpus into `skills_dir`. Files that do not parse are skipped
+with a warning and never abort the run.
 
 ```bash
 uv run python -m skillagent skills sync https://github.com/sf-scalar/skiLL.Md

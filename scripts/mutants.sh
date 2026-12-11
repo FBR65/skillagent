@@ -192,9 +192,10 @@ run_mutant "M58 keine Woerter aus der Beschreibung" src/skillagent/skills.py \
 run_mutant "M59 Hinweis auf scripts fehlt" src/skillagent/skills.py \
     '        if skill.has_scripts:' '        if False:'
 run_mutant "M60 Katalog ohne Format" src/skillagent/skills.py \
-    '                f"{name} — {skill.format} — scripts: {programme} — {skill.description}"' \
-    '                f"{name} — {skill.description}"'
+    '            zeilen.append(f"{name} — {skill.format} — scripts: {programme} — {skill.description}")' \
+    '            zeilen.append(f"{name} — {skill.description}")'
 run_mutant "M61 Fuellwoerter wieder erlaubt" src/skillagent/skills.py \
-    '        if len(w) >= 3 and w not in FUELLWOERTER and not w.isdigit()' '        if len(w) >= 3 and not w.isdigit()'
+    '    woerter = [w for w in roh if len(w) >= 3 and w not in FUELLWOERTER and not w.isdigit()]' \
+    '    woerter = [w for w in roh if len(w) >= 3 and not w.isdigit()]'
 run_mutant "M62 kein s-Abgleich" src/skillagent/skills.py \
     '    return wort.endswith("s") and len(wort) > 3 and wort[:-1] in suche' '    return False'
