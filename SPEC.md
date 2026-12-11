@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 26 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 27 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) sind mit `evidence/ST8.md` belegt, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`; beides gepusht. Nicht gebaut sind allein ST9 und ST10 (Vertrag R118–R142), für die die Freigabe noch aussteht.
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 26 (Review-Befunde zu Revision 25: Bauzustand, §14, Stufenzählung, Messzusage, Datumsfeld, Wächter-Literale)
+Revision: 27 (Review-Befunde zu Revision 26: Freigabeliste, Alternativen, Matrix-Liste, Verweise)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -98,7 +98,7 @@ skillagent/
 │   ├── memory.py             # Sitzungs-JSONL, Werkzeugprotokoll
 │   ├── wiki.py               # Gedächtnis-Wiki: Seiten, index, log, Lint
 │   ├── skills.py             # SKILL.md lesen, Registry, Trigger, Laden
-│   ├── mcp_client.py         # MCP 2.0 Client (stdio + streamable-http)
+│   ├── mcp_client.py         # MCP 2.0 Client (stdio, streamable-http, sse ab ST10)
 │   ├── mcp_server.py         # MCP 2.0 Server (Skills + Wiki-Werkzeuge)
 │   ├── a2a_server.py         # A2A 1.0 JSON-RPC + Agent-Card + SSE
 │   ├── a2a_tasks.py          # Aufgabenspeicher (Status, Statuszeit, Cursor)
@@ -172,7 +172,7 @@ Regeln:
 Injiziert in den Systemprompt wird **nur `index.md`** (R25), nicht die Seiten selbst. Seiten
 holt der Agent über `memory_read`.
 
-Das Wiki ist **eine** Ablage für alle Sitzungen. Schreibvorgänge (`index.md`, `log.md`, `pages/<slug>.md`) laufen deshalb unter einer eigenen, prozessweiten Schreibsperre — die Sitzungssperre aus §4.1/R62 hilft hier nicht, weil zwei Sitzungen dasselbe Wiki schreiben (R109).
+Das Wiki ist **eine** Ablage für alle Sitzungen. Schreibvorgänge (`index.md`, `log.md`, `pages/<slug>.md`) laufen deshalb unter einer eigenen, prozessweiten Schreibsperre — die Sitzungssperre aus R62 (§6.9) hilft hier nicht, weil zwei Sitzungen dasselbe Wiki schreiben (R109).
 
 ### 4.3 Freigabepfad für schreibende Werkzeuge
 
@@ -189,9 +189,18 @@ ToolRequest = dataclass(name: str, args: dict, wirkung: str)
 | HTTP-API | kein `ApprovalFn` | `wartet_freigabe` als `stop_reason` der Antwort, Werkzeug mit `ok:false` in der Spur, keine Wirkung (R80) |
 | Bibliothek | Aufrufer übergibt `ApprovalFn` | ohne Angabe `wartet_freigabe` |
 
-Freigabepflichtig sind genau zwei Werkzeuge: `write_note` und `memory_write`. Alle anderen
-Werkzeuge lesen nur. Ein Werkzeug, das schreibt und nicht in dieser Liste steht, wird nicht
-registriert (R75).
+Freigabepflichtig sind genau diese Wirkungen:
+
+| Wirkung | Werkzeug | seit |
+|---|---|---|
+| Notiz schreiben | `write_note` | ST1 |
+| Wiki-Seite schreiben | `memory_write` | ST1 |
+| fremdes Programm starten | `run_skill_script` | ST9 (R118) |
+| Dateien aus dem Container übernehmen | Übernahmeschritt von `run_skill_script` | ST9 (R140) |
+
+Alle anderen Werkzeuge lesen nur. Ein Werkzeug, das schreibt oder ein Programm startet und nicht in
+dieser Liste steht, wird nicht registriert (R75). Die beiden ST9-Zeilen sind Vertrag, nicht Zustand:
+sie werden registriert, wenn ST9 gebaut ist.
 
 Ein Werkzeugargument kann die Freigabe nie ersetzen (N4). Im Serverbetrieb gibt es keinen Weg,
 die Freigabe nachzuholen — Grenze RIS9.
@@ -388,7 +397,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | R15 | `read_note("../passwords.txt")` und `read_note("/etc/passwd")` lesen nur `<notes_dir>/passwords.txt`; fehlt die Datei → „Keine Notiz namens passwords.txt". Geprüft wird der aufgelöste Pfad | ST1 |
 | R16 | `write_note` ohne `ApprovalFn` → `is_error=True`, Text beginnt mit `wartet_freigabe`, Datei entsteht nicht; ablehnender `ApprovalFn` → dasselbe; zustimmender → Datei entsteht | ST1 |
 | R17 | `search_notes("wort")` findet Notizen mit dem Wort und nennt Datei und Zeile | ST1 |
-| R75 | Ein Werkzeug, das schreibt und nicht in der Liste aus §4.3 steht, scheitert beim Registrieren mit `ToolDefinitionError`, der den Namen und die Liste nennt | ST1 |
+| R75 | Ein Werkzeug, das schreibt oder ein Programm startet und nicht in der Liste aus §4.3 steht, scheitert beim Registrieren mit `ToolDefinitionError`, der den Namen und die Liste nennt | ST1 |
 
 ### 6.4 Schleife
 
@@ -597,7 +606,7 @@ anderer Pfad, keine Option „ohne Container".
 | R129 | **Fähigkeiten:** `initialize` mit Aushandlung, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, `ping`, `notifications/*`. Nicht angebotene Fähigkeiten werden erkannt und nicht aufgerufen (kein 405-Raten) | ST10 |
 | R130 | **Versionen:** Wunsch 2026-07-28; der Client nimmt die Gegenantwort des Servers an, speichert sie und protokolliert sie. Kein Abbruch, wenn der Server eine ältere Revision spricht, solange die benutzten Methoden darin vorkommen | ST10 |
 | R131 | **Sitzungen:** `Mcp-Session-Id` wird geführt, weitergereicht und nach `404` neu aufgebaut; Wiederverbindung ist idempotent | ST10 |
-| R132 | **Konformitätsmatrix:** `scripts/mcp_matrix.py` fährt eine Liste echter Server (stdio und HTTP) und schreibt je Server: Transport, ausgehandelte Version, Anmeldung, Fähigkeiten, Ergebnis des Werkzeugaufrufs. Eine Zelle ohne Aufruf ist kein Haken. Ergebnis geht nach `evidence/ST10.md` | ST10 |
+| R132 | **Konformitätsmatrix** gegen eine feste, im SPEC genannte Liste: stdio `@modelcontextprotocol/server-time` und `@upstash/context7-mcp`, HTTP `https://mcp.context7.com/mcp` und `https://mcp.deepwiki.com/mcp`. `scripts/mcp_matrix.py` schreibt je Server: Transport, ausgehandelte Version, Anmeldung, Fähigkeiten, Ergebnis eines echten Werkzeugaufrufs. Eine Zelle ohne Aufruf ist kein Haken. Weitere Server dürfen ergänzt werden; diese vier sind Pflicht. Ergebnis nach `evidence/ST10.md` | ST10 |
 | R133 | **Geheimnisse:** Token und Client-Geheimnisse stehen nur in der Umgebung oder in `${VAR}`-Verweisen; sie erscheinen nie in Protokoll, Fehlertext oder Matrix (N5) | ST10 |
 
 ### 6.17 Blaupause (durch E16 beauftragt, Querschnitt)
@@ -654,6 +663,8 @@ anderer Pfad, keine Option „ohne Container".
 | ALT15 | SSE-Strom erst nach dem Laufende (D4 b) | Durch D4 = c verworfen: die Wartezeit bleibt, und genau sie erzeugt die 504 hinter Ingress und Rückspiegel |
 | ALT16 | Nur `/chat` erweitern, Fassade bleibt JSON | Durch D4 = c verworfen: Franks Begründung nennt den Betrieb, nicht den Endpunkt; die Fassade ist der Weg, den fremde Werkzeuge nutzen |
 | ALT17 | `/chat` nur als JSON, Streaming ausschließlich in der Fassade | Durch D5 = c verworfen: derselbe Proxy bricht auch den JSON-Weg ab; und nur der Strom kann Werkzeugschritte zeigen, die JSON-Antwort zeigt sie erst am Ende |
+| ALT18 | Sandbox mit Docker, gVisor oder firejail statt rootless Podman | **Docker** ist auf dieser Maschine nicht der Standardweg (Podman 4.9.3 rootless vorhanden, `docker` nur für vLLM-LB) und braucht einen Dienst mit Root-Rechten; **gVisor** verlangt eine eigene Runtime-Installation und einen Kernel-Emulationslayer, dessen Verhalten bei `python3`-Interpretern nicht gemessen wurde; **firejail** ist ein Setuid-Programm ohne Netzabschaltung auf Dateisystemebene. Podman rootless bietet Mount-, Netz- und Rechtegrenzen mit einem Befehl und ist bereits im Einsatz |
+| ALT19 | Konformität gegen einen selbstgebauten Testserver statt gegen echte Server | Ein eigener Testserver prüft genau die Fälle, die ich selbst geschrieben habe — dieselbe Doppelblindheit wie bei R66 (b). Die Matrix gegen fremde Server prüft dagegen Verhalten, das ich nicht kontrolliere; Preis: Abhängigkeit von fremden Diensten und deren Änderungen |
 
 ## 9. Risiken
 
@@ -700,7 +711,7 @@ anderer Pfad, keine Option „ohne Container".
 | E5 | 2026-12-10 | Zwei Modellprofile, `local` (llama-swap, Nemotron-3.5-Bolt-E4B) als Vorgabe und `cloud` (ollama-cloud); beide im Echtlauf geprüft (Werkzeugfolgen in §5.1 und `evidence/ST-G.md`) | §5.1, R69, RIS12 — Beleg: „Freigabe ST1“ (enthielt die Profiltabelle) |
 | E6 | 2026-12-10 | RIS3 wird mit dem offiziellen `a2a`-Client geprüft (neue Anforderung R66) | §6.9, RIS3, §12.3 — Beleg: „RIS3 ja“ |
 | E7 | 2026-12-10 | MCP-Client selbst implementiert statt SDK-Client; SDK bleibt für den Server (ST5). Grund: der SDK-Client 2.3.0 setzt die geforderten Kopfzeilen nicht (gemessen, siehe §4) | §4, ALT4, §6.7 |
-| E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 — Beleg: „Nutzung des Agents“, „JSON“, „serve --http“ |
+| E8 | 2026-12-10 | Optionale HTTP-API mit FastAPI (Stufe 7; Stream ab E13/E14): Aufruf über `serve --http`, nur JSON, ein Prozess und ein Port, A2A bleibt erreichbar. Frank hat auf die drei Fragen geantwortet: (1) Nutzung des Agents, (2) JSON, (3) `serve --http`. Offen gelassen und deshalb nach §4.3 fail closed: schreibende Werkzeuge enden an der HTTP-API bei `wartet_freigabe` | §4.4, §6.13, §5, NZ10, RIS14–RIS16, ST7 — Beleg: „Nutzung des Agents“, „JSON“, „serve --http“ |
 | E9 | 2026-12-10 | Auf die Rückfrage zum Umfang: **beides** — eigene Sicht (`/chat`) **und** OpenAI-kompatible Fassade (`/v1/chat/completions`) auf demselben Dienst. Die Fassade ersetzt nichts, sie kommt hinzu. Grenzen der Fassade: NZ11 (D1, bestätigt); Streaming ist seit E13 beauftragt | §4.4, R84, R85, NZ8, NZ11, N14, ALT10, ALT14, RIS17, RIS19 — Beleg: „beides“ |
 | E10 | 2026-12-10 | Anmeldung an der HTTP-API mit **JWT** (Franks Antwort „bei Nutzung der FastAPI JWT"). Offen und als Vorschlag geführt: das Verfahren HS256 mit gemeinsamem Geheimnis sowie `api.jwt_subjects` und `skillagent token` (§10.2) | §4.4, §5, R81, R86, NZ9, N15, ALT12, ALT13, RIS18 |
 | E11 | 2026-12-10 | Die OpenAI-Fassade reicht `tools`, `tool_choice` und `functions` **nicht** durch; ein solches Feld wird mit 422 abgewiesen (D1: „tools werden nicht durchgereicht“) | §4.4, R85, NZ11, N14 |
@@ -851,6 +862,7 @@ Stille ist keine Freigabe.
 | 24 | 2026-12-11 | Review-Befunde zu Revision 23: §14/§15 auf Revision 24, die Ausgabefrage als offene Frage gestellt, Freigabevermerk nur im Speicher plus `tools.log` (R123), JWT-Risiko RIS27, R138 hinter R137, ST8-Zeile nennt den Bauzustand, Warnfelder im toleranten Leser (R113) |
 | 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 18 Anforderungen und 17 h, E17 |
 | 26 | 2026-12-11 | Review-Befunde zu Revision 25: Bauzustand an allen vier Stellen gleich (R95–R117 gebaut), §14 auf Revision 26 mit R139–R142 im Freigabegesuch, ST9 auf 18 Anforderungen korrigiert, Messzusage für ST8 als nicht eingelöst benannt, Datumsfeld auf Revision 26 gezogen, Wächter-Literal `status` durch `wartet_freigabe` ersetzt |
+| 27 | 2026-12-11 | Review-Befunde zu Revision 26: §4.3 nennt vier freigabepflichtige Wirkungen statt zwei (Blocker gegen R123/R140), R75 entsprechend erweitert, R132 mit fester Serverliste, ALT18 und ALT19 ergänzt, E8 um den Streamvermerk, Strukturbaum um `sse`, Verweis §4.1/R62 auf R62 (§6.9) berichtigt |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
