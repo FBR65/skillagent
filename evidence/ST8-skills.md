@@ -61,7 +61,14 @@ uv run ruff format --check .        86 files already formatted
 | M61 Füllwörter wieder erlaubt | `test_r114_hint_ignores_filler_words` |
 | M62 kein `s`-Abgleich | `test_r114_matching_without_trailing_s` |
 
-Gesamt: **62 von 62 getötet** (M1–M62), 0 Überlebende, 0 Hänger.
+Gesamt: **62 von 62 getötet** (M1–M62), 0 Überlebende, 0 Hänger — in **einem** Durchgang
+(`bash scripts/mutants.sh`: 62 × GETOETET, keine Zeile UEBERLEBT/HAENGT/FEHLER).
+
+Vorher hatte es zwei Durchgänge gekostet, weil M49 (unbegrenzte Warteschlange) den Lauf
+blockierte: `test_st8_429_on_the_facade_carries_retry_after` schickte seine Anfrage ohne
+Zeitgrenze und hing beim Mutanten, statt zu scheitern. Der Test greift jetzt über einen Faden mit
+Zeitgrenze und gibt im `finally` bis zu vier Plätze frei, damit ein blockierter Serverfaden den
+Prozess nicht am Beenden hindert. Ein hängender Mutant ist kein getöteter Mutant.
 
 ## Grenzen
 
