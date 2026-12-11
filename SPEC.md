@@ -644,7 +644,7 @@ Teil der Prüfung in R71 und R76.
 |---|---|---|---|
 | — | keine | Alle Fragen vom 2026-12-10 sind beantwortet (E11–E14) | Freigabe ST8 erteilen oder Änderungen nennen |
 
-Stille ist keine Freigabe. Gegeben am 2026-12-10: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, „D4 c“, „D5 c“. Es steht keine Frage mehr offen; es fehlt allein die Freigabe von ST8.
+Stille ist keine Freigabe. Gegeben am 2026-12-10 und wörtlich in §14 geführt: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, die Antwort auf die Frage nach der Herkunft von NZ8 („c“) und die Antwort auf die Frage nach einer einzigen oder zwei Streaming-Formen („c“). Es steht keine Frage mehr offen; ST8 hat die Freigabe vom 2026-12-11 („Freigabe ST 8“) und ist gebaut.
 
 ## 11. Stufen
 
