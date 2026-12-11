@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 25 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
-ST8 ist **teilweise** gebaut: R95–R111 (Streaming) sind gebaut, gepusht und mit `evidence/ST8.md` belegt. R112–R117 (zweiter Skill-Leser, Revision 21) sind **nicht** gebaut; die Freigabe dazu gab Frank am 2026-12-11 (E15), der Bau läuft.
-Datum: 2026-12-10
-Revision: 25 (Ausgabeordner je Sitzung nach Franks Entscheidung „b" — R139–R142, E17)
+Status: Revision 26 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+ST8 ist gebaut: R95–R111 (Streaming) sind mit `evidence/ST8.md` belegt, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`; beides gepusht. Nicht gebaut sind allein ST9 und ST10 (Vertrag R118–R142), für die die Freigabe noch aussteht.
+Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
+Revision: 26 (Review-Befunde zu Revision 25: Bauzustand, §14, Stufenzählung, Messzusage, Datumsfeld, Wächter-Literale)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -734,14 +734,13 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
 | ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111), zweiter Skill-Leser nach der Agent-Skills-Spezifikation (R112–R117) | R95–R117 | etwa 13 h für 23 Anforderungen — der zweite Skill-Leser kam nach der ersten Freigabe hinzu (E15); R95–R111 und R112–R117 sind beide gebaut und belegt |
-| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `agent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R142 | etwa 17 h für 19 Anforderungen |
+| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `agent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R142 | etwa 17 h für 18 Anforderungen |
 | ST10 | MCP-Konformität: Transporte, Anmeldung, Fähigkeiten, Versionen, Sitzungen, Matrix gegen echte Server | R127–R133 | etwa 18 h für 7 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Die Zusage „nach ST1 wird neu geschätzt" ist
 für den gebauten Teil **aufgegeben**: ST1–ST7 und Stufe G sind gebaut, ihre Ist-Zeiten stehen in
-der jeweiligen EVIDENCE, nicht hier. Für ST8 gilt die Schätzung von 13 h (23 Anforderungen, Revision 21); nach dem Bau wird sie in
-`evidence/ST8.md` durch die gemessene Zeit ersetzt.
+der jeweiligen EVIDENCE, nicht hier. Für ST8 (13 h, 23 Anforderungen) ist die Zusage einer **gemessenen** Zeit **nicht eingelöst**: die EVIDENCE-Dateien nennen Dauer, Teststand und Mutationsbilanz, aber keine Stundenzahl. Sie bleibt deshalb als Schätzung stehen und wird nicht nachträglich als Messung ausgegeben.
 
 ## 12. Setup-Plan
 
@@ -809,16 +808,16 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | Optionale Abhängigkeit | `uv run --no-extra http pytest -q` (ohne FastAPI) | gleiche Zahl grün, `--http` endet mit Exitcode 1 und Hinweis (R82) |
 | Sitzungsname | ein Test mit `sitzung="../../x"` gegen `/chat` | 422, keine Datei (R87) |
 | Herkunft der Entscheidungen | `python3 scripts/check_decisions.py SPEC.md` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Entscheidungen ohne Beleg; jede Zeile zitiert eine Äußerung, nennt eine Messung oder ist als Setzung mit offener Frage markiert |
-| Widersprüche zwischen Zeilen | `python3 scripts/check_terms.py SPEC.md stream frist max_turns 429 status` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Literale, die in einer Zeile Fehler und in einer anderen Erfolg sind |
+| Widersprüche zwischen Zeilen | `python3 scripts/check_terms.py SPEC.md stream frist max_turns 429 wartet_freigabe` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Literale, die in einer Zeile Fehler und in einer anderen Erfolg sind |
 | Schlüssel ohne Definition | `python3 scripts/check_terms.py SPEC.md --keys` | 0 Schlüssel, die eine Anforderung nennt und §5 nicht führt |
 | Geheimnisse | Durchsicht des Diff auf Schlüsselmuster | kein Treffer, keine echten Notizinhalte in Fixtures |
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 24) oder die gewünschten Änderungen je Abschnitt.
+1. Freigabe dieses SPEC (Revision 26) oder die gewünschten Änderungen je Abschnitt.
 2. Abnahme von ST8. Gebaut und belegt sind ST1–ST7, Stufe G, R95–R111 und R112–R117
    (`evidence/ST8.md`, `evidence/ST8-skills.md`).
-3. Freigabe von ST9 und ST10 (Vertrag R118–R142; ST9 ist nicht mehr blockiert, seit die Ausgabefrage in E17 entschieden ist).
+3. Freigabe von ST9 und ST10 (Vertrag R118–R142, einschließlich der Übernahme in einen Ausgabeordner je Sitzung nach E17/R139–R142).
 
 Stille ist keine Freigabe.
 
@@ -850,7 +849,8 @@ Stille ist keine Freigabe.
 | 22 | 2026-12-11 | Review-Befunde zu Revision 21: Status überall gleich (R95–R111 gebaut, R112–R117 im Bau), Schätzung im Absatz auf 13 h, Längenregel des `sub`-Präfixes (≤ 29 Zeichen), ALT3 als ungeprüft markiert, §14, ALT9 und GAUNTLET-Zeile berichtigt |
 | 23 | 2026-12-11 | Franks drei Antworten als E16: Ausführung nur im Container ohne Netz und nur lesend, jeder MCP-Server nutzbar, Blaupause mit minimalen Änderungen. N3 um den Ausführungsweg erweitert; §6.15 (R118–R126, R138), §6.16 (R127–R133), §6.17 (R134–R137); §5 um `run.*` und `mcp.*.transport`/`auth`; ST9 (14 h) und ST10 (18 h) |
 | 24 | 2026-12-11 | Review-Befunde zu Revision 23: §14/§15 auf Revision 24, die Ausgabefrage als offene Frage gestellt, Freigabevermerk nur im Speicher plus `tools.log` (R123), JWT-Risiko RIS27, R138 hinter R137, ST8-Zeile nennt den Bauzustand, Warnfelder im toleranten Leser (R113) |
-| 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 19 Anforderungen und 17 h, E17 |
+| 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 18 Anforderungen und 17 h, E17 |
+| 26 | 2026-12-11 | Review-Befunde zu Revision 25: Bauzustand an allen vier Stellen gleich (R95–R117 gebaut), §14 auf Revision 26 mit R139–R142 im Freigabegesuch, ST9 auf 18 Anforderungen korrigiert, Messzusage für ST8 als nicht eingelöst benannt, Datumsfeld auf Revision 26 gezogen, Wächter-Literal `status` durch `wartet_freigabe` ersetzt |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
