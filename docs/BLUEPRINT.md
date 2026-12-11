@@ -1,0 +1,102 @@
+# Agent-Blaupause (Entwurf, Stand Revision 24)
+
+Status: **Entwurf.** Gebaut ist der Agent der Revision 22 (ST1–ST8, `evidence/`). Die Teile
+dieses Dokuments, die zu ST9 und ST10 gehören, sind **nicht gebaut**; sie sind Vertrag, nicht
+Zustand. ST9 ist durch die offene Frage **D6** blockiert.
+
+## 1. Was die Blaupause ist
+
+Ein Agent aus einer Codebasis, der je Einsatz **nur über Konfiguration** verändert wird: ein
+File `agent.toml`, kein Codeeingriff. Alles, was sich je Umgebung unterscheidet — Modell,
+Werkzeuge, Skill-Korpus, Sandbox, MCP-Server, Freigabemodus — steht in diesem File.
+
+```
+agent.toml          # einziger Änderungspunkt je Einsatz (R134)
+skills/             # Korpus: SKILL.md, streng oder tolerant (R112)
+mcp.<name>          # Server mit Transport und Anmeldung (R127, R128)
+run.*               # Sandbox-Policy (R118–R126)
+```
+
+## 2. Drei fertige Bauarten
+
+Jede Bauart ist ein `agent.toml`-Beispiel; alle drei werden in einem Test geladen (R137).
+
+| Bauart | Skills | Ausführung | MCP | Einsatz |
+|---|---|---|---|---|
+| **Notizen** (heute) | lesen, keine Programme | aus | keiner | Fragen zu einem Dokumentenordner, Wiki als Gedächtnis |
+| **Skill-Runner** | lesen, Programme im Container | an, nur lesend | keiner | fremde Skills wie `ppt-agent`, `archify`, `anthropics/skills` |
+| **Doku-Assistent** | lesen | aus | einer oder mehrere, mit Anmeldung | Bibliotheksdokumentation (Context7), interne Server |
+
+## 3. Änderungspunkte je Einsatz
+
+Nur diese Zeilen werden angefasst; alles andere bleibt (R135).
+
+| Ziel | Änderung | Datei |
+|---|---|---|
+| anderes Modell | `model`, `base_url`, `api_key_env` | `agent.toml` |
+| anderer Dokumentenordner | `notes_dir` | `agent.toml` |
+| fremde Skills zulassen | `skills_dir`; Format wird erkannt, nicht gesetzt | `agent.toml` |
+| Programme erlauben | `run.enabled = true`, `run.image`, `run.programs` | `agent.toml` |
+| Netz für einen MCP-Server | `mcp.<name>.url`, `mcp.<name>.auth` | `agent.toml` |
+| schreibende Werkzeuge sperren | `run.enabled = false`, Serverbetrieb | `agent.toml` |
+| neuer Werkzeugsatz | ein Adaptermodul, ein Abschnitt `tools` | Code + `agent.toml` |
+
+## 4. Sandbox-Policy (ST9, geplant)
+
+Genau ein Weg: `run_skill_script` (R118). Die Grenzen stehen fest, unabhängig vom Skill:
+
+| Grenze | Wert | Anforderung |
+|---|---|---|
+| Netzwerk | aus (`--network none`) | R119 |
+| Dateisystem | Skillordner `:ro`, Wurzel `--read-only`, `/tmp` als begrenzte `tmpfs` | R119, R120 |
+| Rechte | kein Root, `--cap-drop=ALL`, `--security-opt no-new-privileges` | R119 |
+| Programme | `python3`, `node`, `bash`, `sh`; nur Dateien im Skillordner | R118 |
+| Umgebung | nichts durchgereicht, keine Geheimnisse | R120 |
+| Zeit | 120 s je Lauf, `run.budget_s` je Sitzung | R121 |
+| Ausgabe | 64 KiB je Strom, danach abgeschnitten mit Hinweis | R121 |
+| Freigabe | je (Skill, Programm), einmal je Sitzung, nur im Speicher | R123 |
+| Protokoll | `tools.log`: Skill, Programm, Anzahl Argumente, Exitcode, Dauer | R124 |
+| Image | nur auf Befehl `agent pull-image` | R138 |
+
+**Offen (D6):** „Nur lesen" erlaubt keinen beschreibbaren Ordner. Damit kann ein Skill, der eine
+Datei erzeugt (PPTX, SVG, PNG), sein Ergebnis nicht abgeben. Drei Formen stehen zur Wahl:
+
+| Form | Ergebnis | Preis |
+|---|---|---|
+| (a) streng lesend | nur Text auf `stdout` | Dateiskills liefern nichts aus |
+| (b) ein Ausgabeordner je Sitzung, danach übernommen | Dateien möglich | der Agent schreibt auf den Host |
+| (c) lesend, Ergebnis als Base64 auf `stdout` | Dateien möglich, kein Hostschreibvorgang | Größe begrenzt, Umweg über den Modellkontext |
+
+## 5. MCP (ST10, geplant)
+
+Ziel: jeder Server ist nutzbar. Das ist messbar nur als Matrix, nicht als Behauptung.
+
+| Achse | Werte | Anforderung |
+|---|---|---|
+| Transport | `stdio`, `http` (streamable), `sse` (älterer Weg) | R127 |
+| Anmeldung | `none`, `headers` (aus `${VAR}`), `bearer`, `oauth` (PKCE, DCR), `oauth-static` | R128 |
+| Fähigkeiten | `tools`, `resources`, `prompts`, `ping`, `notifications` | R129 |
+| Version | Wunsch 2026-07-28, Gegenantwort des Servers wird angenommen und protokolliert | R130 |
+| Sitzung | `Mcp-Session-Id` führen, nach `404` neu aufbauen | R131 |
+
+Nachweis: `scripts/mcp_matrix.py` fährt die Serverliste und schreibt je Server Transport, Version,
+Anmeldung, Fähigkeiten und das Ergebnis eines echten Werkzeugaufrufs (R132). Eine Zelle ohne
+Aufruf ist kein Haken.
+
+## 6. Betrieb
+
+| Aufgabe | Befehl | Anforderung |
+|---|---|---|
+| Prüfen, ob der Einsatz lauffähig ist | `agent doctor` (ohne Netz) | R136 |
+| Bild beschaffen | `agent pull-image` | R138 |
+| Chat | `agent chat` | R14 |
+| Server (A2A, MCP, HTTP) | `agent serve [--mcp|--http]` | R45, R42, R77 |
+| Matrix fahren | `python3 scripts/mcp_matrix.py` | R132 |
+
+## 7. Was die Blaupause nicht verspricht
+
+- **Kein „egal was".** Ein Skill, der GPU, Windows, Anmeldung oder Netzzugang braucht, scheitert;
+  das System nennt den Grund (R122, R126).
+- **Keine Isolation gegen einen bösartigen Container-Ausbruch.** Rootless Podman ohne Netz ist
+  eine Grenze, kein Beweis. Die Grenze steht in §9 der SPEC als Risiko.
+- **Kein Geheimnis im Container.** Was der Skill nicht mitgebracht hat, hat er nicht (R120).
