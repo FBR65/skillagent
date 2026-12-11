@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 20 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 21 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 (Streaming, R95–R111) ist **nicht** gebaut; es fehlt allein die Freigabe.
 Datum: 2026-12-10
-Revision: 20 (Runde 7: Schlüsselname vereinheitlicht, R111 als eigene Zeile, Schema-Verweise)
+Revision: 21 (Frank: „Setze das so um, Beide Wege" — zweiter Skill-Leser, R112–R117, E15)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -303,7 +303,7 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `max_turns` | `SKILLAGENT_MAX_TURNS` | `12` | Obergrenze der Schleife |
 | `temperature` | `SKILLAGENT_TEMPERATURE` | `0.2` | Stichprobenwert |
 | `notes_dir` | `SKILLAGENT_NOTES_DIR` | `./notes` | Wurzel der Notizwerkzeuge |
-| `skills_dir` | `SKILLAGENT_SKILLS_DIR` | `./skills` | SKILL.md-Korpus |
+| `skills_dir` | `SKILLAGENT_SKILLS_DIR` | `./skills` | Korpus; jede `SKILL.md` darunter wird gelesen, streng oder tolerant (R112) |
 | `memory_dir` | `SKILLAGENT_MEMORY_DIR` | `~/.local/share/skillagent` | Sitzungen, Wiki, Aufgaben |
 | `wiki_index_budget` | — | `6000` | Zeichen des `index.md` im Systemprompt |
 | `mcp.servers.<name>` | — | `{}` | stdio (`command`, `args`, `env`) oder `url` |
@@ -401,6 +401,12 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | R61 | `tools.log` über 10 MB wird nach `tools.log.1` verschoben und neu begonnen; Sitzungsdateien werden nicht automatisch gelöscht (Grenze RIS10) | ST1 |
 
 ### 6.6 Skills
+
+Es gibt **zwei Leser** (R112–R117): den strengen Leser nach skiLL.Md (13 Pflichtabschnitte, wie
+in R28) und den toleranten Leser nach der Agent-Skills-Spezifikation (nur `name` und
+`description` verlangt, Rumpf frei). Beide füllen dieselbe `Skill`-Struktur; `skill_list` und
+`skill_load` verhalten sich gleich, `skill_list` nennt zusätzlich das erkannte Format.
+
 
 | ID | Prüfung | Stufe |
 |---|---|---|
@@ -540,6 +546,12 @@ Teil der Prüfung in R71 und R76.
 | R109 | Das Wiki ist eine **globale** Ablage: Schreibvorgänge (`index.md`, `log.md`, `pages/<slug>.md`) laufen unter **einer** prozessweiten Schreibsperre, unabhängig von der Sitzung. Test: zwei gleichzeitige `memory_write` aus verschiedenen Sitzungen hinterlassen einen vollständigen `index.md` (jede Seite genau eine Zeile) und zwei `log.md`-Einträge; der Index bleibt danach im Systemprompt verwendbar (R25) | ST8 |
 | R110 | Die Warteschlange ist für **alle** Anfragen begrenzt: gleichzeitige Läufe bis `api.max_concurrent_runs`, wartende Anfragen (JSON **und** Strom) bis `api.max_queued_requests`; darüber 429 mit `Retry-After` je Weg (R103). `api.run_deadline_s` zählt **ab Anfrageeingang**, also einschließlich Wartezeit; ein Aufruf, der in der Warteschlange die Frist überschreitet, endet mit `stop_reason: "frist"` ohne Modellaufruf. Test mit einem belegten Platz, einem wartenden und einem abgelehnten Aufruf sowie mit einer Frist, die schon im Warten abläuft | ST8 |
 | R111 | Nach ST8 wird Teil (a) von R66 um `a2a send -a <url> --stream "…"` erweitert: der offizielle Client muss die Lebenszeichen (`: ping`, R97) und den Strom bis zum Endzustand vertragen. Ist `a2a` nicht installiert, entfällt der Teil mit diesem Grund in der EVIDENCE (wie R66a). Der Test hängt an ST8, weil er dessen Lebenszeichen voraussetzt | ST8 |
+| R112 | Zwei Leser, ein Modell: `parse_skill()` erkennt den Leser **am Inhalt** — enthält der Rumpf alle 13 Pflichtabschnitte, gilt der strenge Leser (R28); sonst der tolerante Leser, sofern `name` und `description` vorhanden sind (R113). `Skill.format` ist `"skiLL.Md"` oder `"agent-skills"` | ST8 |
+| R113 | Toleranter Leser: `name` Pflicht und nach den Regeln der Agent-Skills-Spezifikation geprüft (1–64 Zeichen, nur `a-z0-9-`, kein `-` am Rand, kein `--`), `description` Pflicht (1–1024 Zeichen); sonst wird die Datei mit Warnung und Grund übersprungen. `license`, `compatibility`, `metadata`, `allowed-tools` werden in `frontmatter` übernommen und nicht ausgewertet | ST8 |
+| R114 | Auffindbarkeit ohne `triggers`/`tags`: der tolerante Leser bildet Trefferwörter aus `name` und den Wörtern der `description` (casefold, ohne Satzzeichen, ohne Füllwörter). `hint()` durchsucht für beide Leser `triggers + tags + words` | ST8 |
+| R115 | `scripts/`, `references/`, `assets/` werden **nicht** gelesen und **nicht** ausgeführt. Enthält der Skillordner `scripts/`, hängt `skill_load` einen Satz an: „Dieser Skill enthält Programme unter scripts/; dieser Agent startet keine Programme (N3)." Der Satz steht im Rückgabetext, nicht im Systemprompt | ST8 |
+| R116 | `skill_list` nennt je Skill Format und Programme: `name — format — scripts: ja/nein — description`. Der Hinweis im Systemprompt bleibt bei Namen (R31) | ST8 |
+| R117 | Es entsteht **kein** Ausführungsweg: kein Shell-, Prozess- oder Evaluierungswerkzeug. N3 bleibt unverändert; R115 macht die Grenze nur sichtbar | ST8 |
 
 ## 7. Invarianten
 
@@ -637,6 +649,7 @@ Teil der Prüfung in R71 und R76.
 | E12 | 2026-12-10 | JWT-Verfahren: HS256 mit gemeinsamem Geheimnis aus `SKILLAGENT_API_JWT_SECRET`, Ausgabe über `skillagent token`, Einschränkung über `api.jwt_subjects` (D2: „ich folge dem Vorschlag“) | §4.4, §5, R81, R86, N15 |
 | E13 | 2026-12-10 | Streaming aus dem Modell statt Ablehnung (Antwort „c“): `llm.py` liest den OpenAI-Strom, die Fassade liefert SSE. Franks Wort: „D4 c <- sonst kann das System nie in einem OpenShift Cluster laufen ohne ständige 504“ | §6.14, R95–R101, N17, ST8, RIS22–RIS24, ALT15, ALT16 |
 | E14 | 2026-12-10 | Auch `POST /chat` streamt, mit Werkzeugereignissen (D5 = c). Franks Wort: „D5 c“ | §6.14, R104–R107, N18, ST8, ALT17 |
+| E15 | 2026-12-11 | Skills werden in beiden Formaten gelesen: skiLL.Md streng (13 Abschnitte), Agent Skills tolerant (Rumpf frei); kein Ausführungsweg für `scripts/` | §6.6, R112–R117, N3, ST8 — Beleg: „Setze das so um, Beide Wege“ |
 
 ### 10.2 Offen
 
@@ -660,7 +673,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
-| ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111) | R95–R111 | etwa 12 h für 17 Anforderungen |
+| ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111), zweiter Skill-Leser nach der Agent-Skills-Spezifikation (R112–R117) | R95–R117 | etwa 13 h für 23 Anforderungen — der zweite Skill-Leser kam nach der ersten Freigabe hinzu (E15) |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Die Zusage „nach ST1 wird neu geschätzt" ist
@@ -770,6 +783,7 @@ Stille ist keine Freigabe.
 | 18 | 2026-12-10 | Runde 6 (1 Blocker, 2 Major, 3 Nit): Fassade kennt nur `finish_reason`, kein `stop_reason` und keine `werkzeuge` (R84, §4.4) — der Blocker; `api.allowed_hosts` für den Betrieb hinter einem Ingress (R88, §5, RIS20); R97 gilt für alle drei SSE-Wege einschließlich A2A; Sitzungsdatei-Zeile korrigiert; §11 sagt, dass die Neuschätzung für den gebauten Teil aufgegeben ist; ALT9 nennt Auftrag und Zitat |
 | 19 | 2026-12-10 | Befunde beider Läufe auf `glm-5.3-flash` (7 Major, 5 Nit) eingearbeitet: Sitzungsschlüssel mit Hash gegen Kollision (R108, Blocker-Kandidat der Runde), Wiki-Schreibsperre (R109, §4.2), begrenzte Warteschlange und Frist ab Anfrageeingang (R110, `api.max_queued_requests`), Abbruch endet beim nächsten Zugsende (R100), `Host`-Platzhalter `*` für den Port (R88/§5), `/health` hinter Ingress nur Statuscode (R77), `a2a --stream` in R66a nach ST8, NZ8 auf die verbleibenden Endpunkte gekürzt, RIS10 um die Neustart-Kosten, RIS22 um die ungeprüfte Kommentar-Verträglichkeit; ST8 auf 16 Anforderungen und 11,5 h |
 | 20 | 2026-12-10 | Runde 7, zwei Läufe auf `glm-5.3-flash`: `api.max_queued_streams` auf `api.max_queued_requests` vereinheitlicht (R103, RIS25 — der Befund beider Läufe), Statuszeile und §14 auf R95–R111, Schätzung im Absatz auf 11,5 h, §4.4 und R92 auf das Hash-Format aus R108, R66-Zelle getrennt und der `--stream`-Interop als eigene Anforderung R111, R102 misst die Obergrenze, RIS10 nennt den Repair-Lauf, RIS26 beide Wege, §12.3 auf §1 |
+| 21 | 2026-12-11 | Auf Franks „Beide Wege": §6.6 nennt zwei Leser; R112–R117 (Erkennung am Inhalt, Namensprüfung nach der Spezifikation, Trefferwörter aus der Beschreibung, sichtbare Grenze für `scripts/`, Format in `skill_list`, kein Ausführungsweg); E15 mit Franks Satz; ST8 wächst auf 23 Anforderungen und 13 h |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
