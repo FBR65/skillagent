@@ -749,14 +749,22 @@ def test_st8_429_on_the_facade_carries_retry_after(config: Any) -> None:
     client = TestClient(app, base_url=f"http://{cfg.a2a_host}:{cfg.a2a_port}")
     client.headers["Authorization"] = f"Bearer {_token()}"
     try:
-        antwort = client.post(
-            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "x"}]}
+        antwort = _rufe_mit_grenze(
+            lambda: client.post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "x"}]}
+            ),
+            5.0,
         )
+        assert antwort is not None, "die Fassade wartet, statt 429 zu antworten (R110)"
         assert antwort.status_code == 429
         assert antwort.headers["retry-after"] == "5"
         assert antwort.json()["error"]["code"] == 429
     finally:
-        app.state.runner.end()
+        for _ in range(4):
+            try:
+                app.state.runner.end()
+            except ValueError:
+                break
 
 
 def test_st8_empty_data_line_is_skipped() -> None:
