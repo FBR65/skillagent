@@ -103,7 +103,7 @@ Abbruch endet beim nächsten Zugsende.
 |---|---|
 | Repository | `https://github.com/FBR65/skillagent` (privat) |
 | Zweig | `master` |
-| Stand nach diesem Abschluss | siehe `git log -1 --format=%H` (Commit dieser Datei) |
+| Stand | `cace38b4a975331955554b6b32fc7935f5533605` (102 Dateien) |
 | Inhalt geprüft | `.gitignore`, `.python-version`, `LICENSE`, `README.md`, `SPEC.md`, `evidence`, `examples`, `pyproject.toml`, `scripts`, `src`, `tests`, `uv.lock` |
 
 `.live/` (Sitzungen und Wiki der Echtläufe) steht in `.gitignore` und ist nicht im Repository.
