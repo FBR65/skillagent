@@ -74,7 +74,16 @@ schwieg; die Ping-Fälle sind durch die Tests mit künstlichem Schweigen belegt.
 | M53 Fehler nach erstem Byte verschluckt | `test_r99_error_after_first_byte_ends_the_stream` |
 | M54 A2A-Lebenszeichen fehlen | `test_r97_a2a_stream_has_life_signs` |
 
-Ergebnis: siehe Zeile „Mutanten" im Abschnittsende des Laufberichts (`scripts/mutants.sh`).
+Ergebnis: **54 von 54 getötet, 0 Überlebende, 0 Hänger** (`bash scripts/mutants.sh`).
+
+Zwei Mutanten hatten ihre Anker verloren, weil ST8 dieselben Zeilen umgebaut hat (M38 `[:24]`
+→ `[:16]` mit Hash, M40 `host not in erlaubt` → `_host_erlaubt`). Mit den neuen Ankern sind
+beide getötet; der Anker ist Teil des Mutanten und muss bei Umbauten mitgezogen werden.
+
+M49 (unbegrenzte Warteschlange) hat zuerst den Lauf **blockiert** statt zu scheitern: die Tests
+riefen `begin()` direkt. Zwei Tests greifen jetzt über einen Faden mit Zeitgrenze, und
+`scripts/mutants.sh` führt `pytest` mit `timeout 180` aus und meldet `HAENGT` getrennt von
+`GETOETET`. Ein Mutant, der hängt, ist kein getöteter Mutant.
 
 ## Grenzen
 

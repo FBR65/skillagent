@@ -147,11 +147,11 @@ run_mutant "M37 JWT ohne Ablaufpruefung" src/skillagent/api.py \
     '        daten = jwt.decode(token, secret, algorithms=["HS256"], options={"require": ["exp"]})' \
     '        daten = jwt.decode(token, secret, algorithms=["HS256"], options={"verify_exp": False})'
 run_mutant "M38 Sitzung ohne sub" src/skillagent/api.py \
-    '    sub_teil = _clean(sub)[:24] or "anon"' '    sub_teil = "anon"'
+    '    sub_teil = _clean(sub)[:16] or "anon"' '    sub_teil = "anon"'
 run_mutant "M39 fremde Werkzeuge werden durchgereicht" src/skillagent/api.py \
     '        for verboten in ("tools", "tool_choice", "functions"):' '        for verboten in ():'
 run_mutant "M40 Host-Pruefung aus" src/skillagent/api.py \
-    '        if host not in erlaubt:' '        if False:'
+    '        if not _host_erlaubt(host, erlaubt):' '        if False:'
 run_mutant "M41 Strom ohne stream-Flag" src/skillagent/llm.py \
     '        body["stream"] = True' '        body["stream"] = False'
 run_mutant "M42 Werkzeugargumente nicht zusammengesetzt" src/skillagent/llm.py \
