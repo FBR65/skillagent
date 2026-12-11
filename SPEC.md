@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 24 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 25 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist **teilweise** gebaut: R95–R111 (Streaming) sind gebaut, gepusht und mit `evidence/ST8.md` belegt. R112–R117 (zweiter Skill-Leser, Revision 21) sind **nicht** gebaut; die Freigabe dazu gab Frank am 2026-12-11 (E15), der Bau läuft.
 Datum: 2026-12-10
-Revision: 24 (Review-Befunde zu Revision 23: §14/§15, D6, Freigabevermerk, JWT-Risiko, Zeilenordnung)
+Revision: 25 (Ausgabeordner je Sitzung nach Franks Entscheidung „b" — R139–R142, E17)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -310,6 +310,11 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `run.timeout_s` | — | `120` | Zeitgrenze je Lauf (R121) |
 | `run.budget_s` | — | `1800` | Gesamtzeit je Sitzung (R121) |
 | `run.max_output_bytes` | — | `65536` | Grenze je Ausgabestrom (R121) |
+| `run.out_dir` | — | `./out` | Ziel der Übernahme je Sitzung und Lauf (R140) |
+| `run.out_max_bytes` | — | `268435456` | Größe von `/out` und Obergrenze je Datei (R139, R140) |
+| `run.out_max_files` | — | `200` | Zahl der Dateien je Lauf (R140) |
+| `run.out_depth` | — | `4` | Tiefe der übernommenen Pfade (R140) |
+| `run.partial_ok` | — | `false` | zulässige Dateien auch bei abgelehnten übernehmen (R142) |
 | `mcp.<name>.transport` | — | `http` | `stdio`, `http` oder `sse` (R127) |
 | `mcp.<name>.auth` | — | `none` | `none`, `headers`, `bearer`, `oauth`, `oauth-static` (R128) |
 | `memory_dir` | `SKILLAGENT_MEMORY_DIR` | `~/.local/share/skillagent` | Sitzungen, Wiki, Aufgaben |
@@ -571,13 +576,17 @@ anderer Pfad, keine Option „ohne Container".
 |---|---|---|
 | R118 | `run_skill_script(skill, programm, argumente)` ist das **einzige** Werkzeug, das ein Programm startet. `skill` muss im geladenen Korpus liegen, `programm` in der Erlaubnisliste (`python3`, `node`, `bash`, `sh`) und **innerhalb** des Skillordners liegen; Argumente werden als Liste übergeben, nie durch eine Shell interpretiert | ST9 |
 | R119 | Der Lauf findet in einem rootless Podman-Container statt: `--network none`, `--read-only`, `--cap-drop=ALL`, `--security-opt no-new-privileges`, `--user` ohne Root, `--memory`, `--cpus`, `--pids-limit`, `--ulimit nofile` | ST9 |
-| R120 | Montiert wird **nur** der Skillordner, schreibgeschützt (`:ro`, `Z`), auf einem festen Pfad im Container; kein Hostpfad, kein Home, kein `/etc`, kein Geheimnis. Umgebungsvariablen werden **nicht** durchgereicht (N5) | ST9 |
+| R120 | Montiert wird **nur** der Skillordner, schreibgeschützt (`:ro`, `Z`), auf einem festen Pfad im Container; kein Hostpfad, kein Home, kein `/etc`, kein Geheimnis. Umgebungsvariablen werden **nicht** durchgereicht (N5). Beschreibbar ist ausschließlich `/out` (R139) | ST9 |
 | R121 | Grenzen: Standardzeit 120 s je Lauf, Gesamtzeit je Sitzung `run.budget_s`; Überschreitung beendet den Container und meldet `stop_reason: "budget"`; Ausgabe je Strom auf 64 KiB gekürzt, danach mit Hinweis abgeschnitten | ST9 |
 | R122 | Ergebnis: Exitcode, Laufzeit, gekürzte Ausgaben von `stdout` und `stderr`, Container-Kennung. Ein Exitcode ≠ 0 ist ein **Ergebnis**, kein Fehler des Agenten; ein fehlendes Image oder ein fehlendes Podman ist ein Fehler mit deutschem Text | ST9 |
 | R123 | Freigabe: jedes (Skill, Programm)-Paar braucht den Freigabepfad aus §4.3 — einmal je Sitzung. Der Vermerk steht nur im Speicher des Prozesses und in `tools.log` (Sitzung, Skill, Programm, Zeitpunkt); nach einem Neustart ist die Freigabe erneut nötig. Im Serverbetrieb endet der Aufruf bei `wartet_freigabe` (R80, N13) | ST9 |
 | R124 | Jeder Lauf steht im `tools.log`: Sitzung, Skill, Programm, Argumentanzahl (nicht die Argumente selbst), Exitcode, Dauer, Container-Kennung. Ausgaben stehen **nicht** im Protokoll | ST9 |
 | R125 | Fehlt ein Image, bricht der Lauf mit Hinweis ab; das Image wird **nicht** automatisch gezogen (R138) | ST9 |
 | R126 | Ohne geladenes Skill, ohne Erlaubnis für das Programm oder bei einem Pfad außerhalb des Skillordners antwortet das Werkzeug mit einer Ablehnung samt Grund und startet nichts | ST9 |
+| R139 | **Ein** beschreibbarer Ordner je Lauf: `/out` als `tmpfs` mit der Größe `run.out_max_bytes`. Kein anderer Pfad im Container ist beschreibbar; ein Lauf, der mehr schreibt, scheitert an der Größe, nicht am Mount | ST9 |
+| R140 | **Übernahme durch den Agenten:** nach Exitcode 0 kopiert der Agent die Dateien aus `/out` nach `<run.out_dir>/<sitzung>/<lauf-id>/`. Jeder Pfad wird auf relative Teile reduziert (kein `..`, kein absoluter Pfad, Tiefe ≤ `run.out_depth`), Dateien über `run.out_max_bytes` oder mehr als `run.out_max_files` werden abgelehnt. Die Übernahme ist ein **Schreibvorgang** und braucht den Freigabepfad aus §4.3 (N4); im Serverbetrieb endet sie bei `wartet_freigabe`, die Dateien bleiben dann im Container und werden verworfen | ST9 |
+| R141 | Das Werkzeugergebnis nennt je übernommener Datei Name, Größe und SHA-256, dazu die Zahl der abgelehnten Dateien mit Grund. Dateiinhalte stehen nie im Ergebnis und nie in `tools.log` | ST9 |
+| R142 | Grenzen der Übernahme sind hart: ein Lauf mit abgelehnten Dateien endet mit `stop_reason: "ausgabe"`, übernimmt aber die zulässigen Dateien nur dann, wenn `run.partial_ok` gesetzt ist; sonst wird nichts übernommen | ST9 |
 
 ### 6.16 MCP-Konformität: jeder Server (Stufe 10, durch E16 beauftragt)
 
@@ -700,14 +709,15 @@ anderer Pfad, keine Option „ohne Container".
 | E14 | 2026-12-10 | Auch `POST /chat` streamt, mit Werkzeugereignissen (D5 = c). Franks Wort: „D5 c“ | §6.14, R104–R107, N18, ST8, ALT17 |
 | E15 | 2026-12-11 | Skills werden in beiden Formaten gelesen: skiLL.Md streng (13 Abschnitte), Agent Skills tolerant (Rumpf frei); kein Ausführungsweg für `scripts/` | §6.6, R112–R117, N3, ST8 — Beleg: „Setze das so um, Beide Wege“ |
 | E16 | 2026-12-11 | Fremder Code wird ausgeführt, aber **nur** im Container ohne Netz und nur lesend; jeder MCP-Server soll nutzbar sein; das Ganze wird als wiederverwendbare Blaupause gebaut | §6.15–6.17, N3, ST9, ST10 — Beleg, wörtlich (2026-12-11): „der Agent darf fremde Programme starten, ausschließlich im Container ohne Netz!", „Nur lesen", „Jeder MCP Server soll nutzbar sein", „Ich brauche eine AGENT Blaupause die mit minimalen Änderungen einsetzbar ist" |
+| E17 | 2026-12-11 | Ergebnisdateien: je Lauf ein beschreibbarer Ordner `/out` im Container; danach übernimmt der Agent die Dateien in einen Ordner je Sitzung, mit Prüfung der Pfade und Größen und mit Freigabe (R139–R142) | §6.15, R120, R139–R142, §5 — Beleg, wörtlich: „ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien“ |
 
 ### 10.2 Offen
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| D6 | **„Nur lesen" schließt Ergebnisse aus.** Lesend heißt: der Skillordner ist `:ro`, es gibt keinen beschreibbaren Ordner (R120). Damit kann ein Skill, der eine Datei erzeugt (PPTX, SVG, PNG), sein Ergebnis nicht abgeben. Drei baubare Formen: (a) streng lesend, Ergebnisse nur auf `stdout` — dann liefern nur textproduzierende Skills; (b) ein **Ausgabeordner** je Sitzung, beschreibbar, nach dem Lauf vom Agenten übernommen (schreibt auf den Host); (c) lesend plus Rückgabe als Base64 auf `stdout`, ohne jeden Hostschreibvorgang | offen — Franks Satz „Nur lesen" ist die Vorgabe; sie schließt Dateiergebnisse aus | Entscheiden, welche Form (a/b/c) gilt, bevor ST9 gebaut wird |
+| — | keine | Alle Fragen sind beantwortet (E11–E17) | nichts — Abnahme nach dem Bau von ST9 und ST10 |
 
-Stille ist keine Freigabe. Gegeben am 2026-12-10 und wörtlich in §14 geführt: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, die Antwort auf die Frage nach der Herkunft von NZ8 („c“) und die Antwort auf die Frage nach einer einzigen oder zwei Streaming-Formen („c“). Offen ist allein **D6** — ohne diese Entscheidung wird ST9 nicht gebaut. ST8 hat die Freigabe vom 2026-12-11 („Freigabe ST 8“) und ist gebaut, einschließlich R112–R117.
+Stille ist keine Freigabe. Gegeben am 2026-12-10 und wörtlich in §14 geführt: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, die Antwort auf die Frage nach der Herkunft von NZ8 („c“) und die Antwort auf die Frage nach einer einzigen oder zwei Streaming-Formen („c“). ST8 hat die Freigabe vom 2026-12-11 („Freigabe ST 8“) und ist gebaut, einschließlich R112–R117.
 
 ## 11. Stufen
 
@@ -724,7 +734,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
 | ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111), zweiter Skill-Leser nach der Agent-Skills-Spezifikation (R112–R117) | R95–R117 | etwa 13 h für 23 Anforderungen — der zweite Skill-Leser kam nach der ersten Freigabe hinzu (E15); R95–R111 und R112–R117 sind beide gebaut und belegt |
-| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `agent doctor`, `agent.toml` und drei Beispiele — **blockiert durch D6** (beschreibbarer Ausgabeordner) | R118–R126, R134–R138 | etwa 14 h für 14 Anforderungen |
+| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `agent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R142 | etwa 17 h für 19 Anforderungen |
 | ST10 | MCP-Konformität: Transporte, Anmeldung, Fähigkeiten, Versionen, Sitzungen, Matrix gegen echte Server | R127–R133 | etwa 18 h für 7 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
@@ -808,7 +818,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 1. Freigabe dieses SPEC (Revision 24) oder die gewünschten Änderungen je Abschnitt.
 2. Abnahme von ST8. Gebaut und belegt sind ST1–ST7, Stufe G, R95–R111 und R112–R117
    (`evidence/ST8.md`, `evidence/ST8-skills.md`).
-3. **Entscheidung zu D6**, bevor ST9 gebaut wird: „Nur lesen" schließt Dateiergebnisse aus.
+3. Freigabe von ST9 und ST10 (Vertrag R118–R142; ST9 ist nicht mehr blockiert, seit die Ausgabefrage in E17 entschieden ist).
 
 Stille ist keine Freigabe.
 
@@ -838,8 +848,9 @@ Stille ist keine Freigabe.
 | 20 | 2026-12-10 | Runde 7, zwei Läufe auf `glm-5.3-flash`: `api.max_queued_streams` auf `api.max_queued_requests` vereinheitlicht (R103, RIS25 — der Befund beider Läufe), Statuszeile und §14 auf R95–R111, Schätzung im Absatz auf 11,5 h, §4.4 und R92 auf das Hash-Format aus R108, R66-Zelle getrennt und der `--stream`-Interop als eigene Anforderung R111, R102 misst die Obergrenze, RIS10 nennt den Repair-Lauf, RIS26 beide Wege, §12.3 auf §1 |
 | 21 | 2026-12-11 | Auf Franks „Beide Wege": §6.6 nennt zwei Leser; R112–R117 (Erkennung am Inhalt, Namensprüfung nach der Spezifikation, Trefferwörter aus der Beschreibung, sichtbare Grenze für `scripts/`, Format in `skill_list`, kein Ausführungsweg); E15 mit Franks Satz; ST8 wächst auf 23 Anforderungen und 13 h |
 | 22 | 2026-12-11 | Review-Befunde zu Revision 21: Status überall gleich (R95–R111 gebaut, R112–R117 im Bau), Schätzung im Absatz auf 13 h, Längenregel des `sub`-Präfixes (≤ 29 Zeichen), ALT3 als ungeprüft markiert, §14, ALT9 und GAUNTLET-Zeile berichtigt |
-| 23 | 2026-12-11 | Franks drei Antworten als E16: Ausführung nur im Container ohne Netz und nur lesend, jeder MCP-Server nutzbar, Blaupause mit minimalen Änderungen. N3 um den Ausführungsweg erweitert; §6.15 (R118–R126, R138), §6.16 (R127–R133), §6.17 (R134–R137); §5 um `run.*` und `mcp.*.transport`/`auth`; ST9 (14 h) und ST10 (18 h); offene Frage D6 |
-| 24 | 2026-12-11 | Review-Befunde zu Revision 23: §14/§15 auf Revision 24, D6 bleibt offen und blockiert ST9, Freigabevermerk nur im Speicher plus `tools.log` (R123), JWT-Risiko RIS27, R138 hinter R137, ST8-Zeile nennt den Bauzustand, Warnfelder im toleranten Leser (R113) |
+| 23 | 2026-12-11 | Franks drei Antworten als E16: Ausführung nur im Container ohne Netz und nur lesend, jeder MCP-Server nutzbar, Blaupause mit minimalen Änderungen. N3 um den Ausführungsweg erweitert; §6.15 (R118–R126, R138), §6.16 (R127–R133), §6.17 (R134–R137); §5 um `run.*` und `mcp.*.transport`/`auth`; ST9 (14 h) und ST10 (18 h) |
+| 24 | 2026-12-11 | Review-Befunde zu Revision 23: §14/§15 auf Revision 24, die Ausgabefrage als offene Frage gestellt, Freigabevermerk nur im Speicher plus `tools.log` (R123), JWT-Risiko RIS27, R138 hinter R137, ST8-Zeile nennt den Bauzustand, Warnfelder im toleranten Leser (R113) |
+| 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 19 Anforderungen und 17 h, E17 |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
