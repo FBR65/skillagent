@@ -81,12 +81,42 @@ class AgentConfig:
     api_stream_ping_s: float = 15.0
     api_allowed_hosts: tuple[str, ...] = ()
     api_hide_details: bool = False
+    run_enabled: bool = False
+    run_image: str = ""
+    run_programs: tuple[str, ...] = ("python3", "node", "bash", "sh")
+    run_timeout_s: float = 120.0
+    run_budget_s: float = 1800.0
+    run_max_output_bytes: int = 65536
+    run_max_parallel: int = 2
+    run_out_dir: Path = Path("./out")
+    run_out_max_bytes: int = 268435456
+    run_out_max_files: int = 200
+    run_out_depth: int = 4
+    run_partial_ok: bool = False
     mcp_servers: tuple[dict[str, Any], ...] = ()
 
+
+RUN_KEYS: frozenset[str] = frozenset(
+    {
+        "enabled",
+        "image",
+        "programs",
+        "timeout_s",
+        "budget_s",
+        "max_output_bytes",
+        "max_parallel",
+        "out_dir",
+        "out_max_bytes",
+        "out_max_files",
+        "out_depth",
+        "partial_ok",
+    }
+)
 
 VALID_KEYS: frozenset[str] = frozenset(f.name for f in fields(AgentConfig)) | {
     "a2a",
     "api",
+    "run",
     "mcp",
 }
 
@@ -124,12 +154,19 @@ _INT_KEYS = frozenset(
         "api_max_concurrent_runs",
         "api_max_queued_requests",
         "api_max_body_bytes",
+        "run_max_output_bytes",
+        "run_max_parallel",
+        "run_out_max_bytes",
+        "run_out_max_files",
+        "run_out_depth",
     }
 )
-_FLOAT_KEYS = frozenset({"temperature", "api_run_deadline_s", "api_stream_ping_s"})
-_PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir"})
-_BOOL_KEYS = frozenset({"api_hide_details"})
-_TUPLE_KEYS = frozenset({"api_allowed_hosts"})
+_FLOAT_KEYS = frozenset(
+    {"temperature", "api_run_deadline_s", "api_stream_ping_s", "run_timeout_s", "run_budget_s"}
+)
+_PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir", "run_out_dir"})
+_BOOL_KEYS = frozenset({"api_hide_details", "run_enabled", "run_partial_ok"})
+_TUPLE_KEYS = frozenset({"api_allowed_hosts", "run_programs"})
 
 DEFAULT_MEMORY_DIR = Path("~/.local/share/skillagent")
 
@@ -222,6 +259,16 @@ def _read_toml(path: Path) -> dict[str, Any]:
                         f"Unbekannter Schlüssel in [api]: {sub!r}. Erlaubt: {erlaubt_api}"
                     )
                 flat[f"api_{sub}"] = sub_value
+        elif key == "run":
+            if not isinstance(value, dict):
+                raise ConfigError("Der Abschnitt [run] muss eine Tabelle sein")
+            for sub, sub_value in value.items():
+                if sub not in RUN_KEYS:
+                    erlaubt_run = ", ".join(sorted(RUN_KEYS))
+                    raise ConfigError(
+                        f"Unbekannter Schlüssel in [run]: {sub!r}. Erlaubt: {erlaubt_run}"
+                    )
+                flat[f"run_{sub}"] = sub_value
         elif key == "mcp":
             if not isinstance(value, dict) or "servers" not in value:
                 raise ConfigError(
@@ -305,6 +352,18 @@ def load_config(
         "api_stream_ping_s": 15.0,
         "api_allowed_hosts": (),
         "api_hide_details": False,
+        "run_enabled": False,
+        "run_image": "",
+        "run_programs": ("python3", "node", "bash", "sh"),
+        "run_timeout_s": 120.0,
+        "run_budget_s": 1800.0,
+        "run_max_output_bytes": 65536,
+        "run_max_parallel": 2,
+        "run_out_dir": Path("./out"),
+        "run_out_max_bytes": 268435456,
+        "run_out_max_files": 200,
+        "run_out_depth": 4,
+        "run_partial_ok": False,
         "mcp_servers": (),
     }
     values.update({k: v for k, v in merged.items() if k in values})
@@ -368,6 +427,18 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         api_stream_ping_s=float(values["api_stream_ping_s"]),
         api_allowed_hosts=tuple(values["api_allowed_hosts"]),
         api_hide_details=bool(values["api_hide_details"]),
+        run_enabled=bool(values["run_enabled"]),
+        run_image=str(values["run_image"]),
+        run_programs=tuple(values["run_programs"]),
+        run_timeout_s=float(values["run_timeout_s"]),
+        run_budget_s=float(values["run_budget_s"]),
+        run_max_output_bytes=int(values["run_max_output_bytes"]),
+        run_max_parallel=int(values["run_max_parallel"]),
+        run_out_dir=Path(values["run_out_dir"]).expanduser(),
+        run_out_max_bytes=int(values["run_out_max_bytes"]),
+        run_out_max_files=int(values["run_out_max_files"]),
+        run_out_depth=int(values["run_out_depth"]),
+        run_partial_ok=bool(values["run_partial_ok"]),
         mcp_servers=tuple(values["mcp_servers"]),
     )
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Sequence
@@ -18,6 +20,7 @@ from skillagent.llm import ChatClient
 from skillagent.loop import Agent
 from skillagent.mcp_client import McpServerConfig, mcp_tools, start_servers
 from skillagent.memory import SessionStore, ToolLogger
+from skillagent.sandbox import Sandbox, SandboxPolicy, sandbox_tools
 from skillagent.skills import SkillLibrary, skills_tools, sync_corpus
 from skillagent.tools import Registry, ToolRequest
 from skillagent.wiki import Wiki
@@ -50,7 +53,11 @@ def _parser() -> argparse.ArgumentParser:
         description="Kleiner Agent über jeden OpenAI-kompatiblen Endpunkt.",
         add_help=True,
     )
-    parser.add_argument("befehl", nargs="?", choices=["chat", "tools", "skills", "serve", "token"])
+    parser.add_argument(
+        "befehl",
+        nargs="?",
+        choices=["chat", "tools", "skills", "serve", "token", "doctor", "pull-image"],
+    )
     parser.add_argument("unterbefehl", nargs="?", choices=["list", "sync"])
     parser.add_argument("ziel", nargs="?", help="URL für skills sync.")
     parser.add_argument("--once", metavar="FRAGE", help="Eine Frage beantworten und beenden.")
@@ -65,6 +72,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--subject", help="Name (sub) für das auszugebende JWT.")
     parser.add_argument("--ttl", type=int, help="Gültigkeitsdauer des JWT in Sekunden.")
     parser.add_argument("--mcp-port", type=int, default=8788, help="Port des MCP-Servers.")
+    parser.add_argument("--yes", action="store_true", help="Bestätigung für pull-image.")
+    parser.add_argument("--toml", help="Pfad zur TOML-Datei (wie --config).")
     return parser
 
 
@@ -83,12 +92,14 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "http": bool(args.http),
         "subject": args.subject,
         "ttl": args.ttl,
+        "yes": bool(args.yes),
     }
     if args.profile:
         out["profile"] = args.profile
     if args.model:
         out["model"] = args.model
-    out["config"] = Path(args.config).expanduser() if args.config else None
+    pfad = args.config or args.toml
+    out["config"] = Path(pfad).expanduser() if pfad else None
     return out
 
 
@@ -108,6 +119,31 @@ def build_agent(config: AgentConfig, session: str) -> Agent:
     library = SkillLibrary(config.skills_dir)
     library.load()
     registry.add_all(skills_tools(library))
+    if config.run_enabled and config.run_image:
+        sandbox = Sandbox(
+            SandboxPolicy(
+                enabled=True,
+                image=config.run_image,
+                programs=tuple(config.run_programs),
+                timeout_s=config.run_timeout_s,
+                budget_s=config.run_budget_s,
+                max_output_bytes=config.run_max_output_bytes,
+                max_parallel=config.run_max_parallel,
+                out_dir=Path(config.run_out_dir),
+                out_max_bytes=config.run_out_max_bytes,
+                out_max_files=config.run_out_max_files,
+                out_depth=config.run_out_depth,
+                partial_ok=config.run_partial_ok,
+            ),
+            logger=ToolLogger(config.memory_dir),
+        )
+        registry.add_all(
+            sandbox_tools(
+                sandbox,
+                skill_order=[s.name for s in library.load()],
+                skill_root=Path(config.skills_dir),
+            )
+        )
     registry.register(a2a_tool(config.a2a_peers))
     clients, mcp_warnings = start_servers(
         [McpServerConfig(**eintrag) for eintrag in config.mcp_servers]
@@ -288,9 +324,86 @@ def _uvicorn_run(app: Any, host: str, port: int) -> None:
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 
+def _doctor(config: AgentConfig) -> int:
+    """Prüft ohne Netz, ob dieser Einsatz lauffähig ist (R136)."""
+    pruefungen: list[tuple[str, bool, str]] = []
+
+    pruefungen.append(("Konfiguration", True, f"Profil {config.profile}, Modell {config.model}"))
+    korpus = Path(config.skills_dir)
+    pruefungen.append(
+        ("Skill-Korpus", korpus.is_dir(), str(korpus) if korpus.is_dir() else f"fehlt: {korpus}")
+    )
+    notizen = Path(config.notes_dir)
+    pruefungen.append(
+        ("Notizen", notizen.is_dir(), str(notizen) if notizen.is_dir() else f"fehlt: {notizen}")
+    )
+    if config.run_enabled:
+        podman = shutil.which("podman")
+        pruefungen.append(("Podman", podman is not None, podman or "nicht installiert"))
+        pruefungen.append(
+            ("Sandbox-Image", bool(config.run_image), config.run_image or "run.image fehlt")
+        )
+        if podman and config.run_image:
+            vorhanden = _image_da(podman, config.run_image)
+            pruefungen.append(
+                ("Image lokal", vorhanden, config.run_image if vorhanden else "nicht gezogen")
+            )
+    else:
+        pruefungen.append(("Sandbox", True, "aus (run.enabled = false)"))
+
+    for name, ok, detail in pruefungen:
+        print(f"{'ok   ' if ok else 'fehlt'}  {name}: {detail}")
+    return 0 if all(ok for _, ok, _ in pruefungen) else 1
+
+
+def _image_da(podman: str, image: str) -> bool:
+    """Prüft, ob ein Image lokal liegt; ohne Netz."""
+    ergebnis = subprocess.run(  # noqa: S603 - feste Argumentliste, keine Shell
+        [podman, "image", "exists", image],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return ergebnis.returncode == 0
+
+
+def _pull_image(config: AgentConfig, bestaetigung: bool) -> int:
+    """Zieht das Sandbox-Image nur auf ausdrücklichen Befehl (R138)."""
+    if not config.run_image:
+        print("run.image ist nicht gesetzt. Trage zuerst ein Image ein.", file=sys.stderr)
+        return 1
+    print(f"Image: {config.run_image}")
+    print("Quelle: Registry des Image-Namens (podman pull)")
+    if not bestaetigung:
+        print(
+            "Zum Ziehen erneut mit --yes aufrufen: skillagent pull-image --yes",
+            file=sys.stderr,
+        )
+        return 1
+    podman = shutil.which("podman")
+    if podman is None:
+        print("podman ist nicht installiert.", file=sys.stderr)
+        return 1
+    ergebnis = subprocess.run(  # noqa: S603 - feste Argumentliste
+        [podman, "pull", config.run_image], capture_output=True, text=True, check=False
+    )
+    print(ergebnis.stdout.strip() or ergebnis.stderr.strip())
+    return 0 if ergebnis.returncode == 0 else 1
+
+
 def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
     """Entry point."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
+
+    if args["befehl"] in {"doctor", "pull-image"}:
+        try:
+            config = _config_from(args)
+        except ConfigError as exc:
+            print(f"Konfigurationsfehler: {exc}", file=sys.stderr)
+            return 1
+        if args["befehl"] == "doctor":
+            return _doctor(config)
+        return _pull_image(config, bool(args.get("yes")))
 
     if args["befehl"] == "token":
         try:

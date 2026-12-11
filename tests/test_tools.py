@@ -165,7 +165,8 @@ def test_r17_search_notes_names_file_and_line(registry: Registry, tmp_path: Path
 
 
 def test_write_tools_set_matches_spec() -> None:
-    assert {"write_note", "memory_write"} == WRITE_TOOLS
+    """§4.3 nennt vier freigabepflichtige Wirkungen; `run_skill_script` kam mit ST9 (R118)."""
+    assert {"write_note", "memory_write", "run_skill_script"} == WRITE_TOOLS
 
 
 def test_memory_write_is_a_write_tool(tmp_path: Path) -> None:

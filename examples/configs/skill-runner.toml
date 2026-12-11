@@ -1,0 +1,18 @@
+# Bauart "Skill-Runner": fremde Skills mit Programmen, im Container ohne Netz.
+# Ergebnisdateien landen in ./out/<sitzung>/<lauf>.
+profile = "local"
+skills_dir = "./skills"
+memory_dir = "~/.local/share/skillagent"
+max_turns = 16
+
+[run]
+enabled = true
+image = "localhost/skillagent-sandbox:1"
+programs = "python3,node,bash,sh"
+timeout_s = 120
+budget_s = 1800
+max_parallel = 2
+out_dir = "./out"
+out_max_files = 200
+out_depth = 4
+partial_ok = false

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-WRITE_TOOLS: frozenset[str] = frozenset({"write_note", "memory_write"})
+WRITE_TOOLS: frozenset[str] = frozenset({"write_note", "memory_write", "run_skill_script"})
 
 PENDING_APPROVAL = "wartet_freigabe"
 

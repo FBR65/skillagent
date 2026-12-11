@@ -199,3 +199,33 @@ run_mutant "M61 Fuellwoerter wieder erlaubt" src/skillagent/skills.py \
     '    woerter = [w for w in roh if len(w) >= 3 and not w.isdigit()]'
 run_mutant "M62 kein s-Abgleich" src/skillagent/skills.py \
     '    return wort.endswith("s") and len(wort) > 3 and wort[:-1] in suche' '    return False'
+run_mutant "M63 Sandbox ohne Netzabschaltung" src/skillagent/sandbox.py \
+    '        "--network",
+        "none",' '        "--network",
+        "host",'
+run_mutant "M64 Skill schreibbar montiert" src/skillagent/sandbox.py \
+    '        f"{Path(skill_dir).resolve()}:{CONTAINER_SKILL}:ro",' '        f"{Path(skill_dir).resolve()}:{CONTAINER_SKILL}:rw",'
+run_mutant "M65 Programm-Erlaubnisliste aus" src/skillagent/sandbox.py \
+    '        if program not in self.policy.programs:' '        if False:'
+run_mutant "M66 Pfadpruefung der Ausgabe aus" src/skillagent/sandbox.py \
+    '        grund = _pruefe_pfad(arbeitsordner, relativ, depth=self.policy.out_depth)' '        grund = None'
+run_mutant "M67 Groessengrenze der Ausgabe aus" src/skillagent/sandbox.py \
+    '            if grund is None and pfad.stat().st_size > self.policy.out_max_bytes:' '            if False:'
+run_mutant "M68 Symlink-Pruefung aus" src/skillagent/sandbox.py \
+    '            if grund is None and pfad.is_symlink():' '            if False:'
+run_mutant "M69 Teiluebernahme immer" src/skillagent/sandbox.py \
+    '        if rejected and not self.policy.partial_ok:' '        if False:'
+run_mutant "M70 Ausgabegrenze ignoriert" src/skillagent/sandbox.py \
+    '    if len(text) <= grenze:
+        return text' '    if True:
+        return text'
+run_mutant "M71 Budget ignoriert" src/skillagent/sandbox.py \
+    '            return verbraucht < self.policy.budget_s' '            return True'
+run_mutant "M72 Nebenlaeufigkeit unbegrenzt" src/skillagent/sandbox.py \
+    '        if not self._slots.acquire(timeout=self.policy.timeout_s):' '        if False:'
+run_mutant "M73 run_skill_script ohne Freigabe" src/skillagent/sandbox.py \
+    '        writes=True,' '        writes=False,'
+run_mutant "M74 Protokoll speichert Argumente" src/skillagent/sandbox.py \
+    '                "argumente": len(args),' '                "argumente": list(args),'
+run_mutant "M75 Werkzeug nur bei fehlender Freigabe" src/skillagent/cli.py \
+    '    if config.run_enabled and config.run_image:' '    if False:'
