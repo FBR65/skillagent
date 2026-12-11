@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 21 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
-ST8 (Streaming, R95–R111) ist **nicht** gebaut; es fehlt allein die Freigabe.
+Status: Revision 22 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+ST8 ist **teilweise** gebaut: R95–R111 (Streaming) sind gebaut, gepusht und mit `evidence/ST8.md` belegt. R112–R117 (zweiter Skill-Leser, Revision 21) sind **nicht** gebaut; die Freigabe dazu gab Frank am 2026-12-11 (E15), der Bau läuft.
 Datum: 2026-12-10
-Revision: 21 (Frank: „Setze das so um, Beide Wege" — zweiter Skill-Leser, R112–R117, E15)
+Revision: 22 (Review-Befunde zu Revision 21: Status, Schätzung, Längenregel, ALT3, §14)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -254,7 +254,7 @@ Der Sitzungsname ist ein **Dateiname** (`sessions/<name>.jsonl`, R22). Deshalb:
 | Zeichen | der Name wird auf `a-zA-Z0-9._-` abgebildet; jedes andere Zeichen wird zu `_` (bestehende Umsetzung in `memory.py`) |
 | Trennzeichen | `POST /chat` und die Fassade weisen einen Namen mit `/`, `\` oder `..` mit 422 und deutschem Text ab, bevor eine Datei entsteht (R87) |
 | Bindung an den Aufrufer | der Dateiname lautet `http-<slug(sub)>-<6 Hex aus sha256(sub)>-<name>`; `<sub>` kommt aus dem geprüften JWT. Der Hash macht Namen auch dann eindeutig, wenn zwei `sub`-Werte sich nur in abgebildeten Zeichen unterscheiden (R92, R108) |
-| Länge | der **fertige Dateiname** (mit Präfix und `sub`) höchstens 64 Zeichen; gekürzt wird der freie Teil, nicht das Präfix |
+| Länge | der **fertige Dateiname** höchstens 64 Zeichen. Das Präfix ist nach oben begrenzt: `http-` + höchstens 16 Zeichen `slug(sub)` + `-` + 6 Hex + `-` = **höchstens 29 Zeichen**, der Rest (≥ 35) bleibt für `<name>`; gekürzt wird nur der freie Teil (R87, R108) |
 | leer | nach der Abbildung leer → `default` |
 | Trennung der Wege | HTTP-Sitzungen tragen das Präfix `http-`, A2A-Sitzungen den `contextId`, damit sie nicht in den Verlauf einer A2A-Aufgabe schreiben (R90) |
 
@@ -582,13 +582,13 @@ Teil der Prüfung in R71 und R76.
 |---|---|---|
 | ALT1 | Fertiges Framework (LangChain, CrewAI, smolagents) | Verdeckt die Mechanik, die der Auftrag sichtbar machen will; großer Abhängigkeitsbaum |
 | ALT2 | Anthropic-SDK wie im Artikel | Der Auftrag verlangt OpenAI-kompatible Endpunkte |
-| ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein; ein Bruch bei einer SDK-Revision ist nicht belegt, die Gefahr ungeprüft. Das Wire-Format steht vollständig in Q4 |
+| ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein. **Ungeprüft** (nicht gemessen): ob ein Bruch bei einer SDK-Revision droht; ein Bruch bei einer SDK-Revision ist nicht belegt, die Gefahr ungeprüft. Das Wire-Format steht vollständig in Q4 |
 | ALT4 | Client des SDK `mcp` benutzen | Messung 2026-12-10: der SDK-Client 2.3.0 setzt keine der geforderten Kopfzeilen (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) und kein `params._meta`; R35–R37 wäre damit nicht erfüllbar. Das SDK bleibt für den Server in ST5 im Einsatz |
 | ALT5 | Skills beim Start vollständig in den Prompt | Kontextkosten wachsen mit jedem Skill; Größe wird in ST2 gemessen (R31), die Ablehnung stützt sich auf Q5, nicht auf eine Zahl |
 | ALT6 | Vektor-Gedächtnis (sqlite-vec, Embeddings) | Durch E3 verworfen: das Wiki trägt Verweise und Widersprüche selbst, ohne zweites Modell |
 | ALT7 | Faktenliste `facts.md` statt Wiki | Durch E3 verworfen: eine Liste hat keine Verweise, keinen Katalog und keine Lint-Prüfung; sie wächst zu einem unstrukturierten Block |
 | ALT8 | Nur ein Modellprofil (lokal oder Cloud) | Beide sind baubar und billig umschaltbar; ein Entweder-oder nähme eine Fähigkeit ohne Not weg. Profilwechsel ist eine Konfigurationszeile (R69) |
-| ALT9 | HTTP-API nur mit Starlette, ohne FastAPI | Nicht gebaut, weil dein Auftrag FastAPI nannte: „Baue zusätzlich eine optional nutzbare FastAPI" (E8). Starlette wäre ohne neue Abhängigkeit baubar (es trägt bereits A2A), bringt aber keine Schema-Validierung und keine OpenAPI-Doku |
+| ALT9 | HTTP-API nur mit Starlette, ohne FastAPI | Nicht gebaut, weil der Auftrag FastAPI nannte (wörtlich in E8). Starlette wäre ohne neue Abhängigkeit baubar (es trägt bereits A2A), bringt aber keine Schema-Validierung und keine OpenAPI-Doku |
 | ALT10 | HTTP-API als OpenAI-kompatible Fassade **statt** eigener Endpunkte | Durch E9 verworfen: Frank will beides. Die Fassade allein verlöre Werkzeugspur, Schrittzahl und `stop_reason`, die eine eigene Sicht billig mitliefert |
 | ALT11 | HTTP-API als eigener Prozess und eigener Port (`skillagent api`) | Zwei Dienste, zwei Zustände, zwei Aufgaben: der Agent müsste in beiden Prozessen dieselbe Sitzung und dasselbe Wiki teilen. Frank hat `serve --http` gewählt: ein Prozess, eine Adresse, A2A bleibt erreichbar (E8) |
 | ALT12 | Anmeldung mit einem gemeinsamen Token (`api.token`) | Durch E10 verworfen: ein gemeinsames Token trägt weder `sub` noch `exp`, lässt sich nicht befristen und sagt im Protokoll nicht, wer angefragt hat. JWT kostet eine Bibliothek (`pyjwt`) und ~40 Zeilen |
@@ -655,7 +655,7 @@ Teil der Prüfung in R71 und R76.
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| — | keine | Alle Fragen vom 2026-12-10 sind beantwortet (E11–E14) | Freigabe ST8 erteilen oder Änderungen nennen |
+| — | keine | Alle Fragen sind beantwortet (E11–E15). ST8/R95–R111 ist gebaut, R112–R117 ist freigegeben und im Bau | nichts — Abnahme nach dem Bau von R112–R117 |
 
 Stille ist keine Freigabe. Gegeben am 2026-12-10 und wörtlich in §14 geführt: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, die Antwort auf die Frage nach der Herkunft von NZ8 („c“) und die Antwort auf die Frage nach einer einzigen oder zwei Streaming-Formen („c“). Es steht keine Frage mehr offen; ST8 hat die Freigabe vom 2026-12-11 („Freigabe ST 8“) und ist gebaut.
 
@@ -678,7 +678,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Die Zusage „nach ST1 wird neu geschätzt" ist
 für den gebauten Teil **aufgegeben**: ST1–ST7 und Stufe G sind gebaut, ihre Ist-Zeiten stehen in
-der jeweiligen EVIDENCE, nicht hier. Für ST8 gilt die Schätzung von 11,5 h (16 Anforderungen); nach dem Bau wird sie in
+der jeweiligen EVIDENCE, nicht hier. Für ST8 gilt die Schätzung von 13 h (23 Anforderungen, Revision 21); nach dem Bau wird sie in
 `evidence/ST8.md` durch die gemessene Zeit ersetzt.
 
 ## 12. Setup-Plan
@@ -745,7 +745,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | Interop | R66 | `a2a card get` und `a2a send` liefern Aufgabe und Artefakt |
 | Testgesundheit | `uv run pytest -p randomly` zweimal | gleiches Ergebnis |
 | Optionale Abhängigkeit | `uv run --no-extra http pytest -q` (ohne FastAPI) | gleiche Zahl grün, `--http` endet mit Exitcode 1 und Hinweis (R82) |
-| Sitzungsname | `grep -c '\*\*\*' SPEC.md` und ein Test mit `sitzung="../../x"` | 0 Maskierungsreste, 422 ohne Datei (R87) |
+| Sitzungsname | ein Test mit `sitzung="../../x"` gegen `/chat` | 422, keine Datei (R87) |
 | Herkunft der Entscheidungen | `python3 scripts/check_decisions.py SPEC.md` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Entscheidungen ohne Beleg; jede Zeile zitiert eine Äußerung, nennt eine Messung oder ist als Setzung mit offener Frage markiert |
 | Widersprüche zwischen Zeilen | `python3 scripts/check_terms.py SPEC.md stream frist max_turns 429 status` (Kopie aus der Skill `fresh-eyes-spec-review`, auch als Test) | 0 Literale, die in einer Zeile Fehler und in einer anderen Erfolg sind |
 | Schlüssel ohne Definition | `python3 scripts/check_terms.py SPEC.md --keys` | 0 Schlüssel, die eine Anforderung nennt und §5 nicht führt |
@@ -753,9 +753,9 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 19) oder die gewünschten Änderungen je Abschnitt.
-2. Ob ST8 (Streaming, R95–R111) gebaut werden darf. ST1–ST7 und Stufe G sind gebaut, gepusht und
-   belegt (`evidence/`); offen ist allein diese Freigabe.
+1. Freigabe dieses SPEC (Revision 22) oder die gewünschten Änderungen je Abschnitt.
+2. Abnahme von ST8. Gebaut und belegt sind ST1–ST7, Stufe G und R95–R111; R112–R117 steht
+   nach Franks Freigabe (E15) im Bau.
 
 Stille ist keine Freigabe.
 
