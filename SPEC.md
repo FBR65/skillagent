@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 28 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 29 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) sind mit `evidence/ST8.md` belegt, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`; beides gepusht. Nicht gebaut sind allein ST9 und ST10 (Vertrag R118–R142), für die die Freigabe noch aussteht.
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 28 (Review-Befunde zu Revision 27: §14, GAUNTLET-Netzausnahme, Servername, Nebenläufigkeit, Befehlsname, ALT3)
+Revision: 29 (Review-Befunde zu Revision 28: ST5-Ausnahme, MCP-Port, MCP-Schlüsselebene, Endwerte und Warteschlange der Sandbox, R31, R94, ALT5)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -325,8 +325,9 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `run.out_max_files` | — | `200` | Zahl der Dateien je Lauf (R140) |
 | `run.out_depth` | — | `4` | Tiefe der übernommenen Pfade (R140) |
 | `run.partial_ok` | — | `false` | zulässige Dateien auch bei abgelehnten übernehmen (R142) |
-| `mcp.<name>.transport` | — | `http` | `stdio`, `http` oder `sse` (R127) |
-| `mcp.<name>.auth` | — | `none` | `none`, `headers`, `bearer`, `oauth`, `oauth-static` (R128) |
+| `mcp.port` | `--mcp-port` | `8788` | Port des MCP-Servers, nur mit `--mcp` (R42) |
+| `mcp.servers.<name>.transport` | — | `http` | `stdio`, `http` oder `sse` (R127) |
+| `mcp.servers.<name>.auth` | — | `none` | `none`, `headers`, `bearer`, `oauth`, `oauth-static` (R128) |
 | `memory_dir` | `SKILLAGENT_MEMORY_DIR` | `~/.local/share/skillagent` | Sitzungen, Wiki, Aufgaben |
 | `wiki_index_budget` | — | `6000` | Zeichen des `index.md` im Systemprompt |
 | `mcp.servers.<name>` | — | `{}` | stdio (`command`, `args`, `env`) oder `url` |
@@ -436,7 +437,7 @@ in R28) und den toleranten Leser nach der Agent-Skills-Spezifikation (nur `name`
 | R28 | `parse_skill()` liefert aus schema-konformer Datei Name, Beschreibung, Version, Tags, Trigger, `dangerous`, `requires_review`, `permissions` und die 13 Abschnitte | ST2 |
 | R29 | SKILL.md ohne Frontmatter → `SkillFormatError` mit Dateinamen; eine kaputte Datei bricht den Korpus nicht ab (Warnung, Überspringen, Anzahl geprüft) | ST2 |
 | R30 | `registry.json` (skiLL.Md v2.0.0) wird gelesen; jeder Eintrag mit vorhandener `path/SKILL.md` ist lesbar, ein fehlender Pfad erzeugt eine Warnung und wird übersprungen | ST2 |
-| R31 | `skill_list()` liefert nur `Name — Beschreibung — Trigger`; der Ist-Wert der Ausgabelänge des Beispielkorpus wird gemessen und in §15 eingetragen (Schätzung: unter 4000 Zeichen) | ST2 |
+| R31 | `skill_list()` liefert nur `Name — Beschreibung — Trigger`; gemessen wird die Ausgabelänge am echten skiLL.Md-Korpus des `sync`-Laufs (14 Skills), der Ist-Wert steht in §15 | ST2 |
 | R32 | `skill_hint(text)` ist rein: Namen, deren `triggers` oder `tags` als Teilstring (casefold) passen, höchstens 5; Testtabelle mit 6 Zeilen, darunter kein Treffer und `Massnahme` gegen `maßnahme` | ST2 |
 | R33 | `skill_load(name)` liefert den vollen Text einmal; zweiter Aufruf in derselben Sitzung antwortet „bereits geladen" ohne zweite Kopie | ST2 |
 | R34 | Skill mit `dangerous: true` oder `requires_review: true`: dem Ergebnis wird eine deutsche Warnzeile vorangestellt | ST2 |
@@ -546,7 +547,7 @@ Teil der Prüfung in R71 und R76.
 | R91 | `serve --http --mcp` → `ConfigError` mit deutschem Text, kein Serverstart; `serve --mcp` allein und `serve --http` allein laufen unverändert; `tools/list` über `/mcp` liefert ohne `--http` dieselben Namen wie vor der Änderung (Blocker-Abwehr: `/mcp` darf nicht in die Weiterleitung fallen) | ST7 |
 | R92 | Zwei verschiedene `sub` im JWT und derselbe `sitzung`-Wert ergeben **zwei** Dateien (`http-<slug1>-<hash1>-name`, `http-<slug2>-<hash2>-name`, R108); ein `sub` sieht damit nicht den Verlauf eines anderen; `<sub>` wird nach derselben Zeichenregel abgebildet, der fertige Dateiname bleibt bei höchstens 64 Zeichen | ST7 |
 | R93 | `GET /v1/models` antwortet mit `{"object":"list","data":[{"id":"skillagent","object":"model","owned_by":"skillagent"}]}` und verlangt wie die übrigen Fassaden-Pfade einen Token; damit findet ein fremder Client das Modell ohne Handkonfiguration | ST7 |
-| R94 | Fehler auf den Fassaden-Pfaden kommen im OpenAI-Format (`{"error":{"message":…,"type":…,"code":…}}`), nicht als FastAPI-`detail`; geprüft für 401, 413, 422 (leere Nachricht, `tools`, `stream` ohne ST8) und **502** (Modellfehler vor dem ersten Byte, R99); die deutschen Texte aus `/chat` bleiben unverändert deutsch. Ab ST8 trägt auch das `error`-Ereignis im Strom dieselbe Objektform | ST7 |
+| R94 | Fehler auf den Fassaden-Pfaden kommen im OpenAI-Format (`{"error":{"message":…,"type":…,"code":…}}`), nicht als FastAPI-`detail`; geprüft für 401, 413, 422 (leere Nachricht, `tools`, `stream` ohne ST8 (**historisch**, mit ST8 entfallen)) und **502** (Modellfehler vor dem ersten Byte, R99); die deutschen Texte aus `/chat` bleiben unverändert deutsch. Ab ST8 trägt auch das `error`-Ereignis im Strom dieselbe Objektform | ST7 |
 
 ### 6.14 Streaming aus dem Modell (Stufe 8, durch E13 beauftragt)
 
@@ -587,7 +588,8 @@ anderer Pfad, keine Option „ohne Container".
 | R118 | `run_skill_script(skill, programm, argumente)` ist das **einzige** Werkzeug, das ein Programm startet. `skill` muss im geladenen Korpus liegen, `programm` in der Erlaubnisliste (`python3`, `node`, `bash`, `sh`) und **innerhalb** des Skillordners liegen; Argumente werden als Liste übergeben, nie durch eine Shell interpretiert | ST9 |
 | R119 | Der Lauf findet in einem rootless Podman-Container statt: `--network none`, `--read-only`, `--cap-drop=ALL`, `--security-opt no-new-privileges`, `--user` ohne Root, `--memory`, `--cpus`, `--pids-limit`, `--ulimit nofile` | ST9 |
 | R120 | Montiert wird **nur** der Skillordner, schreibgeschützt (`:ro`, `Z`), auf einem festen Pfad im Container; kein Hostpfad, kein Home, kein `/etc`, kein Geheimnis. Umgebungsvariablen werden **nicht** durchgereicht (N5). Beschreibbar ist ausschließlich `/out` (R139) | ST9 |
-| R121 | Grenzen: Standardzeit 120 s je Lauf, Gesamtzeit je Sitzung `run.budget_s`; Überschreitung beendet den Container und meldet `stop_reason: "budget"`; Ausgabe je Strom auf 64 KiB gekürzt, danach mit Hinweis abgeschnitten Höchstens `run.max_parallel` Läufe gleichzeitig je Prozess; weitere warten, im Serverbetrieb mit `wartet_freigabe`-ähnlicher Ablehnung (R110 gilt nur für die HTTP-API) | ST9 |
+| R121 | Grenzen: Standardzeit `run.timeout_s` (120 s) je Lauf, Gesamtzeit `run.budget_s` je Sitzung, Ausgabe je Strom auf `run.max_output_bytes` gekürzt. Endwerte getrennt: `stop_reason: "timeout"` bei überschrittener Laufzeit, `stop_reason: "budget"` bei überschrittenem Sitzungsbudget; die Ausgabe wird in beiden Fällen mit Hinweis abgeschnitten | ST9 |
+| R143 | Nebenläufigkeit: höchstens `run.max_parallel` Läufe je Prozess. Weitere Aufrufe warten in einer eigenen Warteschlange mit der Frist `run.timeout_s`; läuft sie ab, endet der Aufruf mit `stop_reason: "belegt"` und startet nichts. Im Serverbetrieb gilt dieselbe Grenze; `api.max_queued_requests` betrifft nur die HTTP-Anfragen (R110) | ST9 |
 | R122 | Ergebnis: Exitcode, Laufzeit, gekürzte Ausgaben von `stdout` und `stderr`, Container-Kennung. Ein Exitcode ≠ 0 ist ein **Ergebnis**, kein Fehler des Agenten; ein fehlendes Image oder ein fehlendes Podman ist ein Fehler mit deutschem Text | ST9 |
 | R123 | Freigabe: jedes (Skill, Programm)-Paar braucht den Freigabepfad aus §4.3 — einmal je Sitzung. Der Vermerk steht nur im Speicher des Prozesses und in `tools.log` (Sitzung, Skill, Programm, Zeitpunkt); nach einem Neustart ist die Freigabe erneut nötig. Im Serverbetrieb endet der Aufruf bei `wartet_freigabe` (R80, N13) | ST9 |
 | R124 | Jeder Lauf steht im `tools.log`: Sitzung, Skill, Programm, Argumentanzahl (nicht die Argumente selbst), Exitcode, Dauer, Container-Kennung. Ausgaben stehen **nicht** im Protokoll | ST9 |
@@ -602,7 +604,7 @@ anderer Pfad, keine Option „ohne Container".
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| R127 | **Transporte:** stdio, streamable HTTP (POST mit SSE-Antwort) und der ältere SSE-Weg (GET-Stream plus POST-Endpunkt). Der Client wählt nach Konfiguration, nicht nach Vermutung, und meldet den benutzten Transport | ST10 |
+| R127 | **Transporte:** `mcp.servers.<name>.transport` wählt stdio, streamable HTTP (POST mit SSE-Antwort) oder den älteren SSE-Weg (GET-Stream plus POST-Endpunkt). Der Client wählt nach Konfiguration, nicht nach Vermutung, und meldet den benutzten Transport | ST10 |
 | R128 | **Anmeldung:** keine, statische Kopfzeilen (`headers`, Werte aus `${VAR}`), Bearer-Token aus der Umgebung, OAuth 2.1 mit PKCE und dynamischer Registrierung, OAuth mit vorregistriertem Client (`client_id`, `client_secret`, fester Redirect-Port). Ein 401 mit `WWW-Authenticate` löst den passenden Weg aus oder endet mit benanntem Grund | ST10 |
 | R129 | **Fähigkeiten:** `initialize` mit Aushandlung, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, `ping`, `notifications/*`. Nicht angebotene Fähigkeiten werden erkannt und nicht aufgerufen (kein 405-Raten) | ST10 |
 | R130 | **Versionen:** Wunsch 2026-07-28; der Client nimmt die Gegenantwort des Servers an, speichert sie und protokolliert sie. Kein Abbruch, wenn der Server eine ältere Revision spricht, solange die benutzten Methoden darin vorkommen | ST10 |
@@ -651,7 +653,7 @@ anderer Pfad, keine Option „ohne Container".
 | ALT2 | Anthropic-SDK wie im Artikel | Der Auftrag verlangt OpenAI-kompatible Endpunkte |
 | ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein; ob ein Bruch bei einer SDK-Revision droht, ist **ungeprüft** — nicht gemessen. Das Wire-Format steht vollständig in Q4, ein SDK spart daher wenig |
 | ALT4 | Client des SDK `mcp` benutzen | Messung 2026-12-10: der SDK-Client 2.3.0 setzt keine der geforderten Kopfzeilen (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) und kein `params._meta`; R35–R37 wäre damit nicht erfüllbar. Das SDK bleibt für den Server in ST5 im Einsatz |
-| ALT5 | Skills beim Start vollständig in den Prompt | Kontextkosten wachsen mit jedem Skill; Größe wird in ST2 gemessen (R31), die Ablehnung stützt sich auf Q5, nicht auf eine Zahl |
+| ALT5 | Skills beim Start vollständig in den Prompt | Kontextkosten wachsen mit jedem Skill; gemessen: der Katalog von 14 Skills belegt 2225 Zeichen (§15), der Volltext eines einzelnen Skills liegt in derselben Größenordnung — bei 14 Skills wäre der Prompt um ein Vielfaches größer |
 | ALT6 | Vektor-Gedächtnis (sqlite-vec, Embeddings) | Durch E3 verworfen: das Wiki trägt Verweise und Widersprüche selbst, ohne zweites Modell |
 | ALT7 | Faktenliste `facts.md` statt Wiki | Durch E3 verworfen: eine Liste hat keine Verweise, keinen Katalog und keine Lint-Prüfung; sie wächst zu einem unstrukturierten Block |
 | ALT8 | Nur ein Modellprofil (lokal oder Cloud) | Beide sind baubar und billig umschaltbar; ein Entweder-oder nähme eine Fähigkeit ohne Not weg. Profilwechsel ist eine Konfigurationszeile (R69) |
@@ -742,11 +744,11 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST2 | Skills (Lesen, Registry, Hinweise, Laden, Sync) | R28–R34, R56, R57 | etwa 1,5 h für 9 Anforderungen |
 | ST3 | MCP-Client (stdio und streamable-http) | R04, R35–R41 | etwa 2 h für 8 Anforderungen |
 | ST4 | A2A-Server mit Aufgabenspeicher, A2A-Client, Interop gegen den offiziellen Client | R45–R54, R60, R62–R66, R74, R76 | etwa 3,5 h für 18 Anforderungen |
-| ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen |
+| ST5 | MCP-Server (Skills, Wiki-Werkzeuge) | R42–R44, R59 | etwa 1 h für 4 Anforderungen — **Ausnahme:** der RED-Lauf dieser Stufe wurde nicht beobachtet (das Servermodul entstand vor den Tests), siehe `evidence/ST5.md`; alle anderen Stufen haben einen RED-Beleg |
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
 | ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111), zweiter Skill-Leser nach der Agent-Skills-Spezifikation (R112–R117) | R95–R117 | etwa 13 h für 23 Anforderungen — der zweite Skill-Leser kam nach der ersten Freigabe hinzu (E15); R95–R111 und R112–R117 sind beide gebaut und belegt |
-| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `skillagent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R142 | etwa 17 h für 18 Anforderungen |
+| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `skillagent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R143 | etwa 17 h für 19 Anforderungen |
 | ST10 | MCP-Konformität: Transporte, Anmeldung, Fähigkeiten, Versionen, Sitzungen, Matrix gegen echte Server | R127–R133 | etwa 18 h für 7 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
@@ -862,10 +864,11 @@ Stille ist keine Freigabe.
 | 22 | 2026-12-11 | Review-Befunde zu Revision 21: Status überall gleich (R95–R111 gebaut, R112–R117 im Bau), Schätzung im Absatz auf 13 h, Längenregel des `sub`-Präfixes (≤ 29 Zeichen), ALT3 als ungeprüft markiert, §14, ALT9 und GAUNTLET-Zeile berichtigt |
 | 23 | 2026-12-11 | Franks drei Antworten als E16: Ausführung nur im Container ohne Netz und nur lesend, jeder MCP-Server nutzbar, Blaupause mit minimalen Änderungen. N3 um den Ausführungsweg erweitert; §6.15 (R118–R126, R138), §6.16 (R127–R133), §6.17 (R134–R137); §5 um `run.*` und `mcp.*.transport`/`auth`; ST9 (14 h) und ST10 (18 h) |
 | 24 | 2026-12-11 | Review-Befunde zu Revision 23: §14/§15 auf Revision 24, die Ausgabefrage als offene Frage gestellt, Freigabevermerk nur im Speicher plus `tools.log` (R123), JWT-Risiko RIS27, R138 hinter R137, ST8-Zeile nennt den Bauzustand, Warnfelder im toleranten Leser (R113) |
-| 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 18 Anforderungen und 17 h, E17 |
+| 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 19 Anforderungen und 17 h, E17 |
 | 26 | 2026-12-11 | Review-Befunde zu Revision 25: Bauzustand an allen vier Stellen gleich (R95–R117 gebaut), §14 auf Revision 26 mit R139–R142 im Freigabegesuch, ST9 auf 18 Anforderungen korrigiert, Messzusage für ST8 als nicht eingelöst benannt, Datumsfeld auf Revision 26 gezogen, Wächter-Literal `status` durch `wartet_freigabe` ersetzt |
 | 27 | 2026-12-11 | Review-Befunde zu Revision 26: §4.3 nennt vier freigabepflichtige Wirkungen statt zwei (Blocker gegen R123/R140), R75 entsprechend erweitert, R132 mit fester Serverliste, ALT18 und ALT19 ergänzt, E8 um den Streamvermerk, Strukturbaum um `sse`, Verweis §4.1/R62 auf R62 (§6.9) berichtigt |
 | 28 | 2026-12-11 | Review-Befunde zu Revision 27: §14 auf Revision 28, GAUNTLET nennt die Netz-Ausnahmen und `evidence/ST10.md`, Servername `mcp-server-time` mit Paket und Start, `run.max_parallel` für gleichzeitige Läufe (R121, §5), `skillagent doctor` und `skillagent pull-image` als Unterbefehle der bestehenden CLI, ALT3 entdoppelt |
+| 29 | 2026-12-11 | Review-Befunde zu Revision 28: ST5-Ausnahme (kein RED-Beleg) in der Stufentabelle sichtbar, `mcp.port` in §5, MCP-Schlüssel auf eine Ebene (`mcp.servers.<name>.transport`/`.auth`), R121 mit getrennten Endwerten `timeout`/`budget`, neue R143 für die Warteschlange der Sandbox (`run.max_parallel`), R31 auf das gemessene Korpus bezogen, R94-Streamfall als historisch markiert, ALT5 auf die Messung gestützt |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
