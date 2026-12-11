@@ -373,7 +373,13 @@ def test_r110_full_queue_is_429_with_retry_after(config: Any) -> None:
         assert strom is not None, "der Strom wartet, statt 429 zu antworten (R110)"
         assert strom.status_code == 429
     finally:
-        app.state.runner.end()
+        # Plätze freigeben, damit ein blockierter Serverfaden den Prozess nicht am Beenden
+        # hindert (ein hängender Prozess wäre kein getöteter Mutant).
+        for _ in range(4):
+            try:
+                app.state.runner.end()
+            except ValueError:
+                break
 
 
 # --------------------------------------------------------------------------- R108 / R109
