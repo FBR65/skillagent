@@ -58,6 +58,8 @@ uv run ruff check .                 All checks passed!
 
 ## Mutationsbilanz
 
+**75 von 75 getötet** in einem Durchgang (M1–M75, keine Zeile `UEBERLEBT`/`HAENGT`/`FEHLER`).
+
 Neu: M63–M75. M63–M73 und M75 werden getötet; **M74 musste ersetzt werden**: er hieß „Protokoll
 speichert Argumente" und überlebte, weil `ToolLogger` nur einen **Hash** der Argumente schreibt —
 jede Änderung am Argumentinhalt ist im Protokoll unsichtbar, der Mutant war also äquivalent. An
