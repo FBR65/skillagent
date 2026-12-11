@@ -159,6 +159,29 @@ uv run python -m skillagent skills sync https://github.com/sf-scalar/skiLL.Md
 uv run python -m skillagent skills list
 ```
 
+## Running skills inside a container (ST9)
+
+A skill that brings `scripts/` can be run through one tool, `run_skill_script`, and only when
+`[run] enabled = true` with an image. The run happens in rootless Podman:
+
+| Limit | Value |
+|---|---|
+| network | `--network none` |
+| skill folder | mounted `:ro` at `/skill` |
+| container root | `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--pids-limit 128`, `--memory 512m`, `--cpus 1` |
+| writable | `/out` (tmpfs-sized by `run.out_max_bytes`) and a 32 MiB `/tmp` |
+| environment | nothing passed in |
+| time | `run.timeout_s` per run, `run.budget_s` per session, `run.max_parallel` at once |
+| output | copied to `<run.out_dir>/<session>/<run-id>/`, paths reduced, depth and size checked, SHA-256 listed; the copy needs approval |
+
+Exit codes are results, a missing image or missing podman is an error with a German text, and
+nothing is pulled automatically (`skillagent pull-image`). `skillagent doctor` checks config,
+corpus, notes, podman and the image without network. Three ready configurations live in
+`examples/configs/` (notizen, skill-runner, doku-assistent) — see `docs/BLUEPRINT.md`.
+
+**Live, not claimed:** a script inside the container reports `NETZ: blockiert`, `SKILL:
+schreibgeschuetzt`, `WURZEL: schreibgeschuetzt`, `/out: schreibbar`, `uid=1000`.
+
 ## MCP
 
 Server:

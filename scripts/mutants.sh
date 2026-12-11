@@ -225,7 +225,10 @@ run_mutant "M72 Nebenlaeufigkeit unbegrenzt" src/skillagent/sandbox.py \
     '        if not self._slots.acquire(timeout=self.policy.timeout_s):' '        if False:'
 run_mutant "M73 run_skill_script ohne Freigabe" src/skillagent/sandbox.py \
     '        writes=True,' '        writes=False,'
-run_mutant "M74 Protokoll speichert Argumente" src/skillagent/sandbox.py \
-    '                "argumente": len(args),' '                "argumente": list(args),'
+# M74 hieß früher "Protokoll speichert Argumente" und überlebte: `ToolLogger` schreibt nur einen
+# Hash der Argumente, also ist jede Änderung am Argumentinhalt im Protokoll unsichtbar (äquivalenter
+# Mutant). Ersetzt durch einen Mutanten, der das Protokoll ganz abschaltet — das ist beobachtbar.
+run_mutant "M74 Protokoll wird nicht geschrieben" src/skillagent/sandbox.py \
+    '        if self._logger is None:' '        if True:'
 run_mutant "M75 Werkzeug nur bei fehlender Freigabe" src/skillagent/cli.py \
     '    if config.run_enabled and config.run_image:' '    if False:'
