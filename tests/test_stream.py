@@ -361,10 +361,16 @@ def test_r110_full_queue_is_429_with_retry_after(config: Any) -> None:
     client = TestClient(app, base_url=f"http://{cfg.a2a_host}:{cfg.a2a_port}")
     client.headers["Authorization"] = f"Bearer {_token()}"
     try:
-        antwort = client.post("/chat", json={"frage": "x"})
-        assert antwort.status_code == 429
-        assert "retry-after" in {k.lower() for k in antwort.headers}
-        strom = client.post("/chat", json={"frage": "x", "stream": True})
+        ergebnis = _rufe_mit_grenze(
+            lambda: client.post("/chat", json={"frage": "x"}), 5.0
+        )
+        assert ergebnis is not None, "die Anfrage wartet, statt 429 zu antworten (R110)"
+        assert ergebnis.status_code == 429
+        assert "retry-after" in {k.lower() for k in ergebnis.headers}
+        strom = _rufe_mit_grenze(
+            lambda: client.post("/chat", json={"frage": "x", "stream": True}), 5.0
+        )
+        assert strom is not None, "der Strom wartet, statt 429 zu antworten (R110)"
         assert strom.status_code == 429
     finally:
         app.state.runner.end()
@@ -420,6 +426,22 @@ def test_r111_a2a_stream_interop_needs_the_official_client() -> None:
 
 
 # --------------------------------------------------------------------------- R97 (A2A), R100, R98
+
+
+def _rufe_mit_grenze(aufruf: Any, sekunden: float) -> Any:
+    """Führt einen Aufruf in einem Faden aus; `None`, wenn er die Grenze überschreitet.
+
+    So endet ein Fehler in der Begrenzung als Fehlschlag, statt den Lauf zu blockieren.
+    """
+    ergebnis: list[Any] = []
+
+    def laufen() -> None:
+        ergebnis.append(aufruf())
+
+    faden = threading.Thread(target=laufen, daemon=True)
+    faden.start()
+    faden.join(timeout=sekunden)
+    return ergebnis[0] if ergebnis else None
 
 
 def _ping_tool(antwort: str) -> Any:
