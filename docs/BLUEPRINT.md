@@ -56,7 +56,7 @@ Genau ein Weg: `run_skill_script` (R118). Die Grenzen stehen fest, unabhängig v
 | Ausgabe | 64 KiB je Strom, danach abgeschnitten mit Hinweis | R121 |
 | Freigabe | je (Skill, Programm), einmal je Sitzung, nur im Speicher | R123 |
 | Protokoll | `tools.log`: Skill, Programm, Anzahl Argumente, Exitcode, Dauer | R124 |
-| Image | nur auf Befehl `agent pull-image` | R138 |
+| Image | nur auf Befehl `skillagent pull-image` | R138 |
 
 **Offen (D6):** „Nur lesen" erlaubt keinen beschreibbaren Ordner. Damit kann ein Skill, der eine
 Datei erzeugt (PPTX, SVG, PNG), sein Ergebnis nicht abgeben. Drei Formen stehen zur Wahl:
@@ -87,10 +87,10 @@ Aufruf ist kein Haken.
 
 | Aufgabe | Befehl | Anforderung |
 |---|---|---|
-| Prüfen, ob der Einsatz lauffähig ist | `agent doctor` (ohne Netz) | R136 |
-| Bild beschaffen | `agent pull-image` | R138 |
-| Chat | `agent chat` | R14 |
-| Server (A2A, MCP, HTTP) | `agent serve [--mcp|--http]` | R45, R42, R77 |
+| Prüfen, ob der Einsatz lauffähig ist | `skillagent doctor` (ohne Netz) | R136 |
+| Bild beschaffen | `skillagent pull-image` | R138 |
+| Chat | `skillagent chat` | R14 |
+| Server (A2A, MCP, HTTP) | `skillagent serve [--mcp|--http]` | R45, R42, R77 |
 | Matrix fahren | `python3 scripts/mcp_matrix.py` | R132 |
 
 ## 7. Was die Blaupause nicht verspricht

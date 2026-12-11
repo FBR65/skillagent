@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 27 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 28 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) sind mit `evidence/ST8.md` belegt, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`; beides gepusht. Nicht gebaut sind allein ST9 und ST10 (Vertrag R118–R142), für die die Freigabe noch aussteht.
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 27 (Review-Befunde zu Revision 26: Freigabeliste, Alternativen, Matrix-Liste, Verweise)
+Revision: 28 (Review-Befunde zu Revision 27: §14, GAUNTLET-Netzausnahme, Servername, Nebenläufigkeit, Befehlsname, ALT3)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -317,6 +317,7 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `run.enabled` | — | `false` | schaltet `run_skill_script` frei; ohne Image bleibt es aus (R125) |
 | `run.programs` | — | `python3, node, bash, sh` | Erlaubnisliste der Interpreter (R118) |
 | `run.timeout_s` | — | `120` | Zeitgrenze je Lauf (R121) |
+| `run.max_parallel` | — | `2` | gleichzeitige Sandboxläufe je Prozess (R121) |
 | `run.budget_s` | — | `1800` | Gesamtzeit je Sitzung (R121) |
 | `run.max_output_bytes` | — | `65536` | Grenze je Ausgabestrom (R121) |
 | `run.out_dir` | — | `./out` | Ziel der Übernahme je Sitzung und Lauf (R140) |
@@ -586,7 +587,7 @@ anderer Pfad, keine Option „ohne Container".
 | R118 | `run_skill_script(skill, programm, argumente)` ist das **einzige** Werkzeug, das ein Programm startet. `skill` muss im geladenen Korpus liegen, `programm` in der Erlaubnisliste (`python3`, `node`, `bash`, `sh`) und **innerhalb** des Skillordners liegen; Argumente werden als Liste übergeben, nie durch eine Shell interpretiert | ST9 |
 | R119 | Der Lauf findet in einem rootless Podman-Container statt: `--network none`, `--read-only`, `--cap-drop=ALL`, `--security-opt no-new-privileges`, `--user` ohne Root, `--memory`, `--cpus`, `--pids-limit`, `--ulimit nofile` | ST9 |
 | R120 | Montiert wird **nur** der Skillordner, schreibgeschützt (`:ro`, `Z`), auf einem festen Pfad im Container; kein Hostpfad, kein Home, kein `/etc`, kein Geheimnis. Umgebungsvariablen werden **nicht** durchgereicht (N5). Beschreibbar ist ausschließlich `/out` (R139) | ST9 |
-| R121 | Grenzen: Standardzeit 120 s je Lauf, Gesamtzeit je Sitzung `run.budget_s`; Überschreitung beendet den Container und meldet `stop_reason: "budget"`; Ausgabe je Strom auf 64 KiB gekürzt, danach mit Hinweis abgeschnitten | ST9 |
+| R121 | Grenzen: Standardzeit 120 s je Lauf, Gesamtzeit je Sitzung `run.budget_s`; Überschreitung beendet den Container und meldet `stop_reason: "budget"`; Ausgabe je Strom auf 64 KiB gekürzt, danach mit Hinweis abgeschnitten Höchstens `run.max_parallel` Läufe gleichzeitig je Prozess; weitere warten, im Serverbetrieb mit `wartet_freigabe`-ähnlicher Ablehnung (R110 gilt nur für die HTTP-API) | ST9 |
 | R122 | Ergebnis: Exitcode, Laufzeit, gekürzte Ausgaben von `stdout` und `stderr`, Container-Kennung. Ein Exitcode ≠ 0 ist ein **Ergebnis**, kein Fehler des Agenten; ein fehlendes Image oder ein fehlendes Podman ist ein Fehler mit deutschem Text | ST9 |
 | R123 | Freigabe: jedes (Skill, Programm)-Paar braucht den Freigabepfad aus §4.3 — einmal je Sitzung. Der Vermerk steht nur im Speicher des Prozesses und in `tools.log` (Sitzung, Skill, Programm, Zeitpunkt); nach einem Neustart ist die Freigabe erneut nötig. Im Serverbetrieb endet der Aufruf bei `wartet_freigabe` (R80, N13) | ST9 |
 | R124 | Jeder Lauf steht im `tools.log`: Sitzung, Skill, Programm, Argumentanzahl (nicht die Argumente selbst), Exitcode, Dauer, Container-Kennung. Ausgaben stehen **nicht** im Protokoll | ST9 |
@@ -606,7 +607,7 @@ anderer Pfad, keine Option „ohne Container".
 | R129 | **Fähigkeiten:** `initialize` mit Aushandlung, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, `ping`, `notifications/*`. Nicht angebotene Fähigkeiten werden erkannt und nicht aufgerufen (kein 405-Raten) | ST10 |
 | R130 | **Versionen:** Wunsch 2026-07-28; der Client nimmt die Gegenantwort des Servers an, speichert sie und protokolliert sie. Kein Abbruch, wenn der Server eine ältere Revision spricht, solange die benutzten Methoden darin vorkommen | ST10 |
 | R131 | **Sitzungen:** `Mcp-Session-Id` wird geführt, weitergereicht und nach `404` neu aufgebaut; Wiederverbindung ist idempotent | ST10 |
-| R132 | **Konformitätsmatrix** gegen eine feste, im SPEC genannte Liste: stdio `@modelcontextprotocol/server-time` und `@upstash/context7-mcp`, HTTP `https://mcp.context7.com/mcp` und `https://mcp.deepwiki.com/mcp`. `scripts/mcp_matrix.py` schreibt je Server: Transport, ausgehandelte Version, Anmeldung, Fähigkeiten, Ergebnis eines echten Werkzeugaufrufs. Eine Zelle ohne Aufruf ist kein Haken. Weitere Server dürfen ergänzt werden; diese vier sind Pflicht. Ergebnis nach `evidence/ST10.md` | ST10 |
+| R132 | **Konformitätsmatrix** gegen eine feste, im SPEC genannte Liste: stdio `mcp-server-time` (Paket `@modelcontextprotocol/server-time`, Start `uvx mcp-server-time`) und `@upstash/context7-mcp`, HTTP `https://mcp.context7.com/mcp` und `https://mcp.deepwiki.com/mcp`. `scripts/mcp_matrix.py` schreibt je Server: Transport, ausgehandelte Version, Anmeldung, Fähigkeiten, Ergebnis eines echten Werkzeugaufrufs. Eine Zelle ohne Aufruf ist kein Haken. Weitere Server dürfen ergänzt werden; diese vier sind Pflicht. Ergebnis nach `evidence/ST10.md` | ST10 |
 | R133 | **Geheimnisse:** Token und Client-Geheimnisse stehen nur in der Umgebung oder in `${VAR}`-Verweisen; sie erscheinen nie in Protokoll, Fehlertext oder Matrix (N5) | ST10 |
 
 ### 6.17 Blaupause (durch E16 beauftragt, Querschnitt)
@@ -615,9 +616,9 @@ anderer Pfad, keine Option „ohne Container".
 |---|---|---|
 | R134 | **Ein Konfigurationsfile** (`agent.toml`) beschreibt eine Einsatzumgebung vollständig: Profil, Modell, Werkzeuge, Skill-Korpus, Sandbox-Policy, MCP-Server, Freigabemodus. Kein Code wird je Einsatz geändert | ST9 |
 | R135 | **Adapter statt Umbau:** Skill-Format, Werkzeugsatz und MCP-Server sind Konfiguration; ein neuer Einsatz fügt höchstens einen Adapter und einen Abschnitt in `agent.toml` hinzu. `docs/BLUEPRINT.md` nennt die Änderungspunkte als Tabelle | ST9 |
-| R136 | **Prüfbarer Minimalzustand:** `agent doctor` prüft ohne Netz: Konfiguration gültig, Sandbox-Image vorhanden, Podman rootless erreichbar, Skill-Korpus lesbar, MCP-Server erreichbar (optional), Werkzeuge geladen. Ausgabe: je Prüfung `ok`/`fehlt` mit Grund, Exitcode 1 bei „fehlt" | ST9 |
+| R136 | **Prüfbarer Minimalzustand:** `skillagent doctor` (Unterbefehl der bestehenden CLI, kein zweiter Einstiegspunkt) prüft ohne Netz: Konfiguration gültig, Sandbox-Image vorhanden, Podman rootless erreichbar, Skill-Korpus lesbar, MCP-Server erreichbar (optional), Werkzeuge geladen. Ausgabe: je Prüfung `ok`/`fehlt` mit Grund, Exitcode 1 bei „fehlt" | ST9 |
 | R137 | **Ein Beispiel pro Bauart:** die Blaupause enthält drei fertige `agent.toml`-Beispiele — „Notizen" (heute), „Skill-Runner" (Sandbox, lesend), „Doku-Assistent" (MCP mit Anmeldung). Jedes Beispiel wird in einem Test geladen und geprüft | ST9 |
-| R138 | `agent pull-image` beschafft das Sandbox-Image ausschließlich auf ausdrücklichen Befehl, zeigt vorher Image-Name und Quelle und zieht nur bei Bestätigung | ST9 |
+| R138 | `skillagent pull-image` beschafft das Sandbox-Image ausschließlich auf ausdrücklichen Befehl, zeigt vorher Image-Name und Quelle und zieht nur bei Bestätigung | ST9 |
 
 ## 7. Invarianten
 
@@ -648,7 +649,7 @@ anderer Pfad, keine Option „ohne Container".
 |---|---|---|
 | ALT1 | Fertiges Framework (LangChain, CrewAI, smolagents) | Verdeckt die Mechanik, die der Auftrag sichtbar machen will; großer Abhängigkeitsbaum |
 | ALT2 | Anthropic-SDK wie im Artikel | Der Auftrag verlangt OpenAI-kompatible Endpunkte |
-| ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein. **Ungeprüft** (nicht gemessen): ob ein Bruch bei einer SDK-Revision droht; ein Bruch bei einer SDK-Revision ist nicht belegt, die Gefahr ungeprüft. Das Wire-Format steht vollständig in Q4 |
+| ALT3 | `a2a-sdk` (PyPI 1.4.1) für Server und Client | Zieht eine eigene Schema- und Lebenszyklusschicht ein; ob ein Bruch bei einer SDK-Revision droht, ist **ungeprüft** — nicht gemessen. Das Wire-Format steht vollständig in Q4, ein SDK spart daher wenig |
 | ALT4 | Client des SDK `mcp` benutzen | Messung 2026-12-10: der SDK-Client 2.3.0 setzt keine der geforderten Kopfzeilen (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) und kein `params._meta`; R35–R37 wäre damit nicht erfüllbar. Das SDK bleibt für den Server in ST5 im Einsatz |
 | ALT5 | Skills beim Start vollständig in den Prompt | Kontextkosten wachsen mit jedem Skill; Größe wird in ST2 gemessen (R31), die Ablehnung stützt sich auf Q5, nicht auf eine Zahl |
 | ALT6 | Vektor-Gedächtnis (sqlite-vec, Embeddings) | Durch E3 verworfen: das Wiki trägt Verweise und Widersprüche selbst, ohne zweites Modell |
@@ -745,7 +746,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen.
 | ST6 | A2A-Streaming (`SendStreamingMessage`, `SubscribeToTask`, Card-Fähigkeit) | R70–R73 | etwa 1,5 h für 4 Anforderungen |
 | ST7 | Optionale HTTP-API (`serve --http`): `/chat`, `/health`, OpenAI-Fassade mit `/v1/chat/completions` und `/v1/models`, JWT, Host-Prüfung, Sitzungsnamen je `sub`, Sperrtabelle, FastAPI und PyJWT als Extras | R77–R94 | etwa 5,5 h für 18 Anforderungen (gebaut) |
 | ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111), zweiter Skill-Leser nach der Agent-Skills-Spezifikation (R112–R117) | R95–R117 | etwa 13 h für 23 Anforderungen — der zweite Skill-Leser kam nach der ersten Freigabe hinzu (E15); R95–R111 und R112–R117 sind beide gebaut und belegt |
-| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `agent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R142 | etwa 17 h für 18 Anforderungen |
+| ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `skillagent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R142 | etwa 17 h für 18 Anforderungen |
 | ST10 | MCP-Konformität: Transporte, Anmeldung, Fähigkeiten, Versionen, Sitzungen, Matrix gegen echte Server | R127–R133 | etwa 18 h für 7 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
@@ -815,6 +816,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 | Mutation | `uv run mutmut run`, sonst 5 handgeschriebene Mutanten | kein Überlebender ohne Gleichwertigkeitsgrund |
 | Echtlauf | R58 und R69 gegen beide Profile | Werkzeugfolge, Antwort und Profil in der EVIDENCE |
 | Interop | R66 | `a2a card get` und `a2a send` liefern Aufgabe und Artefakt |
+| Netz-Ausnahmen | `-m integration` und `scripts/mcp_matrix.py` laufen **nicht** im Standardlauf; sie brauchen Netz, fremde Server und zum Teil Anmeldung | Ergebnis gehört nach `evidence/ST10.md` (R132); ohne Netz endet der Lauf mit `übersprungen: Netz` und das zählt als nicht belegt |
 | Testgesundheit | `uv run pytest -p randomly` zweimal | gleiches Ergebnis |
 | Optionale Abhängigkeit | `uv run --no-extra http pytest -q` (ohne FastAPI) | gleiche Zahl grün, `--http` endet mit Exitcode 1 und Hinweis (R82) |
 | Sitzungsname | ein Test mit `sitzung="../../x"` gegen `/chat` | 422, keine Datei (R87) |
@@ -825,7 +827,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses SPEC (Revision 26) oder die gewünschten Änderungen je Abschnitt.
+1. Freigabe dieses SPEC (Revision 28) oder die gewünschten Änderungen je Abschnitt.
 2. Abnahme von ST8. Gebaut und belegt sind ST1–ST7, Stufe G, R95–R111 und R112–R117
    (`evidence/ST8.md`, `evidence/ST8-skills.md`).
 3. Freigabe von ST9 und ST10 (Vertrag R118–R142, einschließlich der Übernahme in einen Ausgabeordner je Sitzung nach E17/R139–R142).
@@ -863,6 +865,7 @@ Stille ist keine Freigabe.
 | 25 | 2026-12-11 | Ausgabefrage entschieden („ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien"): `/out` als tmpfs, Übernahme mit Pfad- und Größengrenzen und eigener Freigabe (R139–R142), fünf `run.out_*`-Schlüssel in §5, ST9 auf 18 Anforderungen und 17 h, E17 |
 | 26 | 2026-12-11 | Review-Befunde zu Revision 25: Bauzustand an allen vier Stellen gleich (R95–R117 gebaut), §14 auf Revision 26 mit R139–R142 im Freigabegesuch, ST9 auf 18 Anforderungen korrigiert, Messzusage für ST8 als nicht eingelöst benannt, Datumsfeld auf Revision 26 gezogen, Wächter-Literal `status` durch `wartet_freigabe` ersetzt |
 | 27 | 2026-12-11 | Review-Befunde zu Revision 26: §4.3 nennt vier freigabepflichtige Wirkungen statt zwei (Blocker gegen R123/R140), R75 entsprechend erweitert, R132 mit fester Serverliste, ALT18 und ALT19 ergänzt, E8 um den Streamvermerk, Strukturbaum um `sse`, Verweis §4.1/R62 auf R62 (§6.9) berichtigt |
+| 28 | 2026-12-11 | Review-Befunde zu Revision 27: §14 auf Revision 28, GAUNTLET nennt die Netz-Ausnahmen und `evidence/ST10.md`, Servername `mcp-server-time` mit Paket und Start, `run.max_parallel` für gleichzeitige Läufe (R121, §5), `skillagent doctor` und `skillagent pull-image` als Unterbefehle der bestehenden CLI, ALT3 entdoppelt |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
