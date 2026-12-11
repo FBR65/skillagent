@@ -79,9 +79,7 @@ def main() -> int:
     print(f"Fassade: {len(teile)} Rahmen in {dauer2:.1f}s")
     print(f"  Text: {inhalt[:120]!r}")
     print(f"  finish_reason: {letzte['choices'][0]['finish_reason']}")
-    form_ok = all(
-        t["object"] == "chat.completion.chunk" for t in teile if isinstance(t, dict)
-    )
+    form_ok = all(t["object"] == "chat.completion.chunk" for t in teile if isinstance(t, dict))
     print(f"  object aller Rahmen korrekt: {form_ok}")
 
     offen = httpx.get(f"{cfg.base_url}/models", timeout=10)

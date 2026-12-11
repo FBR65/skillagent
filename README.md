@@ -251,17 +251,20 @@ Rules the API enforces:
 | Stream deadline | A stream ends after 30 s with a note; the task keeps running |
 | No push notifications | A2A push webhooks are not implemented |
 | Foreign implementations untested | A2A was verified agent-to-agent with two instances of this code, not against another implementation |
-| No model streaming | The loop waits for the complete answer, then calls tools |
+| Model stream ends, run does not | A client that stops reading ends the run at the next turn boundary; the turn already running (and its tools) finishes |
+| Stream deadline in A2A only | The A2A stream ends after 30 s with a note; the HTTP streams stay open as long as the run does |
 
 ## Development
 
 ```bash
-uv run pytest -q                                       # 244 passed
+uv run pytest -q                                       # 342 passed, 1 skipped
 uv run pytest -q --cov=skillagent                      # 100 %
 uv run mypy --strict src                               # clean
 uv run ruff check . && uv run ruff format --check .    # clean
-bash scripts/mutants.sh                                # 36 of 36 killed
+bash scripts/mutants.sh                                # 54 of 54 killed
 uv run python scripts/live_run.py local                # real run, local profile
+uv run python scripts/live_run.py cloud                # real run, cloud profile
+uv run python scripts/stream_live.py local             # streaming, both paths
 uv run python scripts/two_agents_live.py               # two agents over A2A
 ```
 

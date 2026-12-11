@@ -361,9 +361,7 @@ def test_r110_full_queue_is_429_with_retry_after(config: Any) -> None:
     client = TestClient(app, base_url=f"http://{cfg.a2a_host}:{cfg.a2a_port}")
     client.headers["Authorization"] = f"Bearer {_token()}"
     try:
-        ergebnis = _rufe_mit_grenze(
-            lambda: client.post("/chat", json={"frage": "x"}), 5.0
-        )
+        ergebnis = _rufe_mit_grenze(lambda: client.post("/chat", json={"frage": "x"}), 5.0)
         assert ergebnis is not None, "die Anfrage wartet, statt 429 zu antworten (R110)"
         assert ergebnis.status_code == 429
         assert "retry-after" in {k.lower() for k in ergebnis.headers}
