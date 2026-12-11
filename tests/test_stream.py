@@ -331,9 +331,22 @@ def test_r110_queue_limits_waiters(config: Any) -> None:
     faden.start()
     time.sleep(0.2)
     assert runner.waiting == 1
-    with pytest.raises(_Fehler) as fehler:
-        runner.begin()
-    assert fehler.value.status == 429
+    # Der dritte Aufruf muss sofort abgewiesen werden, nicht warten: in einem Faden, damit
+    # ein Fehler in der Begrenzung als Fehlschlag endet statt den Lauf zu blockieren.
+    dritter: list[Any] = []
+
+    def dritte_anfrage() -> None:
+        try:
+            runner.begin()
+            dritter.append("platz")
+        except _Fehler as fehler:
+            dritter.append(fehler.status)
+
+    probe = threading.Thread(target=dritte_anfrage, daemon=True)
+    probe.start()
+    probe.join(timeout=2)
+    assert not probe.is_alive(), "begin() blockiert, statt 429 zu werfen (R110)"
+    assert dritter == [429]
     runner.end()
     faden.join(timeout=5)
     assert ergebnis == ["platz"]

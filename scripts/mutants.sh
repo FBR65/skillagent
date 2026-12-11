@@ -25,7 +25,11 @@ PY
         git checkout -- "$file"
         return
     fi
-    if uv run pytest -q -x >/tmp/mut_$$.log 2>&1; then
+    timeout 180 uv run pytest -q -x >/tmp/mut_$$.log 2>&1
+    local stand=$?
+    if [ $stand -eq 124 ]; then
+        echo "HAENGT     $name (Pruefung lief in die Zeitgrenze; Test muss kuerzer greifen)"
+    elif [ $stand -eq 0 ]; then
         echo "UEBERLEBT  $name"
     else
         echo "GETOETET   $name  ($(grep -cE '^(FAILED|ERROR)' /tmp/mut_$$.log) Tests)"
