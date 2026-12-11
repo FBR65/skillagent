@@ -20,10 +20,11 @@ def main() -> int:
     modell = cfg.model
     print(f"Modell: {modell} über {cfg.base_url}")
 
+    import jwt
+    from fastapi.testclient import TestClient
+
     from skillagent.api import build_app
     from skillagent.cli import build_agent
-    from fastapi.testclient import TestClient
-    import jwt
 
     cfg = load_config(cli={"api_jwt_secret": "echtlauf-schluessel-mit-32-zeichen-laenge"})
     app = build_app(cfg, agent_factory=lambda session: build_agent(cfg, session))
@@ -57,7 +58,10 @@ def main() -> int:
     with client.stream(
         "POST",
         "/v1/chat/completions",
-        json={"messages": [{"role": "user", "content": "Sag in einem Satz, was du kannst."}], "stream": True},
+        json={
+            "messages": [{"role": "user", "content": "Sag in einem Satz, was du kannst."}],
+            "stream": True,
+        },
     ) as antwort:
         roh2 = "".join(antwort.iter_text())
     dauer2 = time.perf_counter() - start
@@ -75,7 +79,10 @@ def main() -> int:
     print(f"Fassade: {len(teile)} Rahmen in {dauer2:.1f}s")
     print(f"  Text: {inhalt[:120]!r}")
     print(f"  finish_reason: {letzte['choices'][0]['finish_reason']}")
-    print(f"  object aller Rahmen korrekt: {all(t['object'] == 'chat.completion.chunk' for t in teile if isinstance(t, dict))}")
+    form_ok = all(
+        t["object"] == "chat.completion.chunk" for t in teile if isinstance(t, dict)
+    )
+    print(f"  object aller Rahmen korrekt: {form_ok}")
 
     offen = httpx.get(f"{cfg.base_url}/models", timeout=10)
     print(f"Gegenprobe Modellliste: HTTP {offen.status_code}")
