@@ -716,3 +716,59 @@ def test_st9_index_truncation_is_visible(tmp_path: Path) -> None:
     text = wiki.index_text()
     assert "Index gekürzt" in text
     assert len(text) < 200
+
+
+def test_st9_skill_folder_follows_the_loaded_path(policy: SandboxPolicy, tmp_path: Path) -> None:
+    """Der Ordnername ist nicht der Skillname: der geladene Pfad entscheidet (R112, R118)."""
+    from skillagent.sandbox import sandbox_tools
+    from skillagent.tools import Registry
+
+    ordner = tmp_path / "skills" / "fristen"
+    (ordner / "scripts").mkdir(parents=True)
+    (ordner / "SKILL.md").write_text(
+        "---\nname: protokoll-aus-fristen\ndescription: zaehlt Tage\n---\n\n# X\n",
+        encoding="utf-8",
+    )
+    (ordner / "scripts" / "frist.py").write_text("print('ok')\n", encoding="utf-8")
+    registry = Registry(approval=lambda req: True)
+    registry.add_all(
+        sandbox_tools(
+            Sandbox(policy, runner=FakeRunner()),
+            skill_order=["protokoll-aus-fristen"],
+            skill_root=tmp_path / "skills",
+            skill_dirs={"protokoll-aus-fristen": ordner},
+        )
+    )
+    antwort = registry.dispatch(
+        "run_skill_script",
+        {
+            "skill": "protokoll-aus-fristen",
+            "programm": "python3",
+            "argumente": ["scripts/frist.py"],
+        },
+    )
+    assert not antwort.is_error, antwort.text
+
+
+def test_st9_folder_search_without_mapping(policy: SandboxPolicy, tmp_path: Path) -> None:
+    """Ohne Zuordnung sucht der Weg den Ordner mit `SKILL.md` (R118)."""
+    from skillagent.sandbox import sandbox_tools
+    from skillagent.tools import Registry
+
+    ordner = tmp_path / "skills" / "irgendwas"
+    (ordner / "scripts").mkdir(parents=True)
+    (ordner / "SKILL.md").write_text("---\nname: anders\ndescription: x\n---\n", encoding="utf-8")
+    (ordner / "scripts" / "a.py").write_text("print('ok')\n", encoding="utf-8")
+    registry = Registry(approval=lambda req: True)
+    registry.add_all(
+        sandbox_tools(
+            Sandbox(policy, runner=FakeRunner()),
+            skill_order=["anders"],
+            skill_root=tmp_path / "skills",
+        )
+    )
+    antwort = registry.dispatch(
+        "run_skill_script",
+        {"skill": "anders", "programm": "python3", "argumente": ["scripts/a.py"]},
+    )
+    assert not antwort.is_error, antwort.text

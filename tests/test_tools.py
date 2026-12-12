@@ -177,3 +177,15 @@ def test_memory_write_is_a_write_tool(tmp_path: Path) -> None:
     assert namen["memory_search"] is False
     assert namen["memory_read"] is False
     assert namen["memory_lint"] is False
+
+
+def test_r15_write_note_gets_the_txt_extension(tmp_path: Path) -> None:
+    """Eine geschriebene Notiz trägt `.txt`, sonst findet `list_notes` sie nicht (R15–R17)."""
+    from skillagent.builtin import notes_tools
+    from skillagent.tools import Registry
+
+    registry = Registry(approval=lambda req: True)
+    registry.add_all(notes_tools(tmp_path))
+    registry.dispatch("write_note", {"name": "pruefung", "text": "inhalt"})
+    assert (tmp_path / "pruefung.txt").read_text() == "inhalt"
+    assert "pruefung.txt" in registry.dispatch("list_notes", {}).text

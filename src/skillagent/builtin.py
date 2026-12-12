@@ -14,8 +14,14 @@ from skillagent.wiki import Wiki, WikiError
 
 
 def _note_path(notes_dir: Path, name: str) -> Path:
-    """Resolve a note name inside `notes_dir`, ignoring any path part (R15)."""
+    """Resolve a note name inside `notes_dir`, ignoring any path part (R15).
+
+    `list_notes` und `search_notes` arbeiten auf `*.txt` (R16, R17). Damit eine geschriebene
+    Notiz wieder gefunden wird, bekommt sie dieselbe Endung.
+    """
     sicher = Path(name).name
+    if not sicher.endswith(".txt"):
+        sicher = f"{sicher}.txt"
     return notes_dir / sicher
 
 

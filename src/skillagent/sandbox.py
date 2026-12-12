@@ -411,6 +411,7 @@ def sandbox_tools(
     *,
     skill_order: Sequence[str],
     skill_root: Path | None = None,
+    skill_dirs: dict[str, Path] | None = None,
 ) -> list[Tool]:
     """`run_skill_script` als einziges Werkzeug dieser Art (R118, R123)."""
 
@@ -426,9 +427,22 @@ def sandbox_tools(
             )
         if skill_root is None:
             raise SandboxError("Ohne Skillordner kann kein Programm gestartet werden.")
-        ordner = Path(skill_root) / skill
-        if not ordner.is_dir():
-            raise SandboxError(f"Skillordner fehlt: {ordner}")
+        # Der Ordnername ist nicht der Skillname (R112): erst die gemeldete Zuordnung,
+        # dann der Ordnername, zuletzt der Name selbst.
+        ordner: Path | None = None
+        if skill_dirs and skill in skill_dirs:
+            ordner = Path(skill_dirs[skill])
+        else:
+            kandidat = Path(skill_root) / skill
+            if kandidat.is_dir():
+                ordner = kandidat
+            else:
+                for eintrag in sorted(Path(skill_root).iterdir()):
+                    if eintrag.is_dir() and (eintrag / "SKILL.md").exists():
+                        ordner = eintrag
+                        break
+        if ordner is None or not ordner.is_dir():
+            raise SandboxError(f"Skillordner fehlt: {Path(skill_root) / skill}")
         ergebnis = sandbox.run(ordner, programm, list(argumente), session="cli")
         return ergebnis.text
 

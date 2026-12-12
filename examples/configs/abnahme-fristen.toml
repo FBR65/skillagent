@@ -1,0 +1,15 @@
+profile = "cloud"
+skills_dir = "./examples/agents/fristen/skills"
+notes_dir = "./examples/agents/fristen/notes"
+memory_dir = "~/.local/share/skillagent-abnahme-fristen"
+max_turns = 12
+
+[run]
+enabled = true
+image = "localhost/skillagent-sandbox:1"
+programs = "python3"
+timeout_s = 60
+budget_s = 300
+max_parallel = 1
+out_dir = "./examples/agents/fristen/out"
+partial_ok = false

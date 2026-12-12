@@ -138,11 +138,13 @@ def build_agent(config: AgentConfig, session: str) -> Agent:
             ),
             logger=ToolLogger(config.memory_dir),
         )
+        geladen = library.load()
         registry.add_all(
             sandbox_tools(
                 sandbox,
-                skill_order=[s.name for s in library.load()],
+                skill_order=[s.name for s in geladen],
                 skill_root=Path(config.skills_dir),
+                skill_dirs={s.name: s.path.parent if s.path.is_file() else s.path for s in geladen},
             )
         )
     registry.register(a2a_tool(config.a2a_peers))

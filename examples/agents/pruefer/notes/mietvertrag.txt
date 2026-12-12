@@ -1,0 +1,22 @@
+# Mietvertrag Wohnung Musterstraße 4
+
+Parteien: Vermieter Frank Reis, Mieter Erika Muster.
+
+## Laufzeit
+Das Mietverhältnis beginnt am 2027-01-01 und läuft unbefristet.
+
+## Kündigung
+Die Kündigungsfrist beträgt drei Monate zum Monatsende. Eine Kündigung muss schriftlich
+erfolgen. Für den Mieter gilt eine Frist von drei Monaten, für den Vermieter von sechs Monaten.
+
+## Miete
+Die Grundmiete beträgt 850,00 EUR monatlich. Die Nebenkostenvorauszahlung beträgt 210,00 EUR
+monatlich. Die Gesamtmiete liegt damit bei 1.060,00 EUR.
+
+## Kaution
+Die Kaution beträgt 2.550,00 EUR, zahlbar in drei Monatsraten.
+
+## Fristen im Überblick
+- Übergabe der Wohnung: 2027-01-01
+- Erste Nebenkostenabrechnung: 2027-12-31
+- Zahlung der Kaution in voller Höhe: 2027-03-31

@@ -1,0 +1,9 @@
+# Agent 1 — Übersetzer: Französisch nach Deutsch, keine Lösung, keine Deutung.
+profile = "cloud"
+skills_dir = "./examples/agents/uebersetzer/skills"
+notes_dir = "./examples/agents/uebersetzer/notes"
+memory_dir = "~/.local/share/skillagent-uebersetzer"
+max_turns = 6
+
+[run]
+enabled = false

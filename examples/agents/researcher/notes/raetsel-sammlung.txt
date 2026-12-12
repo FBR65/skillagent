@@ -1,0 +1,13 @@
+Rätselsammlung, Stand 2026-12-12
+
+Rätsel 1 (französisch): "Je suis un nombre à deux chiffres. Mon chiffre des dizaines est 3.
+Mon chiffre des unités est le double de celui des dizaines."
+Lösung: 36
+Begründung: Zehnerstelle 3, Einerstelle 6 (= 2 × 3), also 36.
+Quelle der Bedingung: der Rätseltext selbst, keine fremde Quelle.
+
+Rätsel 2 (deutsch): "Ich bin eine zweistellige Zahl. Meine Zehnerstelle ist 4, meine Einerstelle
+ist um eins kleiner." Lösung: 43.
+
+Hinweis zur Prüfung: "das Doppelte der Zehnerstelle" heißt Einerstelle = 2 × Zehnerstelle.
+Nicht "die Zahl doppelt so groß".

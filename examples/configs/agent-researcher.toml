@@ -1,0 +1,9 @@
+# Agent 3 — Researcher: prüft die Lösung gegen die Notizsammlung, nur lesend.
+profile = "cloud"
+skills_dir = "./examples/agents/researcher/skills"
+notes_dir = "./examples/agents/researcher/notes"
+memory_dir = "~/.local/share/skillagent-researcher"
+max_turns = 8
+
+[run]
+enabled = false
