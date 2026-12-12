@@ -1,8 +1,11 @@
 # Agent-Blaupause (Entwurf, Stand Revision 24)
 
-Status: **Entwurf.** Gebaut ist der Agent der Revision 22 (ST1–ST8, `evidence/`). Die Teile
-dieses Dokuments, die zu ST9 und ST10 gehören, sind **nicht gebaut**; sie sind Vertrag, nicht
-Zustand. ST9 ist durch die offene Frage **D6** blockiert.
+Status: **Gebaut.** ST1–ST10 sind umgesetzt und belegt (`evidence/ST1.md` … `ST10.md`). Dieses
+Dokument beschreibt den gebauten Zustand; wo etwas fehlt, steht die Grenze im Abschnitt 7.
+
+Der Sandbox-Weg ist gebaut (`src/skillagent/sandbox.py`), der Ausgabeordner ist entschieden
+(`/out` je Lauf, Übernahme durch den Agenten, R139–R142), und der MCP-Client spricht drei
+Transporte und vier Anmeldearten (`mcp_auth.py`, Matrix in `evidence/ST10.md`).
 
 ## 1. Was die Blaupause ist
 
@@ -41,7 +44,7 @@ Nur diese Zeilen werden angefasst; alles andere bleibt (R135).
 | schreibende Werkzeuge sperren | `run.enabled = false`, Serverbetrieb | `agent.toml` |
 | neuer Werkzeugsatz | ein Adaptermodul, ein Abschnitt `tools` | Code + `agent.toml` |
 
-## 4. Sandbox-Policy (ST9, geplant)
+## 4. Sandbox-Policy (ST9, gebaut)
 
 Genau ein Weg: `run_skill_script` (R118). Die Grenzen stehen fest, unabhängig vom Skill:
 
@@ -67,7 +70,7 @@ Datei erzeugt (PPTX, SVG, PNG), sein Ergebnis nicht abgeben. Drei Formen stehen 
 | (b) ein Ausgabeordner je Sitzung, danach übernommen | Dateien möglich | der Agent schreibt auf den Host |
 | (c) lesend, Ergebnis als Base64 auf `stdout` | Dateien möglich, kein Hostschreibvorgang | Größe begrenzt, Umweg über den Modellkontext |
 
-## 5. MCP (ST10, geplant)
+## 5. MCP (ST10, gebaut)
 
 Ziel: jeder Server ist nutzbar. Das ist messbar nur als Matrix, nicht als Behauptung.
 
