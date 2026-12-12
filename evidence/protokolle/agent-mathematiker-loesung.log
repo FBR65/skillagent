@@ -1,0 +1,27 @@
+22 Variablen geladen
+Frage: Löse das folgende Rätsel und prüfe jede Bedingung einzeln.
+
+Ich bin eine zweistellige Zahl.
+Meine Zehnerstelle ist 3.
+Meine Einerstelle ist das Doppelte der Zehnerstelle.
+Wer bin ich?
+Antwort: **Bedingungen**
+
+1. Zweistellige Zahl → Zehnerstelle Z und Einerstelle E, die Ziffernfolge ist ZE.
+2. Zehnerstelle ist 3 → Z = 3.
+3. Einerstelle ist das Doppelte der Zehnerstelle → E = 2 × Z = 2 × 3 = 6.
+
+Daraus wird die Ziffernfolge ZE gebildet: Z = 3, E = 6 → **36**.
+
+**Probe**
+
+- ✓ Zweistellig: 36 hat genau zwei Stellen.
+- ✓ Zehnerstelle: 3 (die Ziffer an der Zehnerstelle von 36 ist 3).
+- ✓ Einerstelle: 6, und 2 × 3 = 6 — also genau das Doppelte der Zehnerstelle.
+
+**Lösung**
+
+**36**
+
+Begründung: Die Zehnerstelle ist mit 3 fest vorgegeben, und die Einerstelle ist dadurch eindeutig als 2 × 3 = 6 bestimmt. Da 6 eine gültige Ziffer ist, gibt es keine Ausweichlösung — die Zahl ist 36.
+Schritte: stop

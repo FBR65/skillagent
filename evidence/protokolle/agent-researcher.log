@@ -1,0 +1,17 @@
+22 Variablen geladen
+Frage: Prüfe, ob die Lösung 36 für das Rätsel mit Zehnerstelle 3 und Einerstelle als Doppeltes der Zehnerstelle in den Notizen belegt ist. Nenne Fundstelle mit Datei und Zeile.
+Antwort: ## Fundstellen
+
+**`raetsel-sammlung.txt`, Zeile 5:**
+> Lösung: 36
+
+**`raetsel-sammlung.txt`, Zeile 6:**
+> Begründung: Zehnerstelle 3, Einerstelle 6 (= 2 × 3), also 36.
+
+Ergänzend die Bedingung selbst in derselben Datei, Zeile 3–4:
+> "Je suis un nombre à deux chiffres. Mon chiffre des dizaines est 3. / Mon chiffre des unités est le double de celui des dizaines."
+
+## Urteil
+
+Belegt – die Lösung 36 für das Rätsel mit Zehnerstelle 3 und Einerstelle als Doppeltem der Zehnerstelle steht wörtlich in `raetsel-sammlung.txt`, Zeilen 5 und 6.
+Schritte: stop

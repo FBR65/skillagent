@@ -1,0 +1,7 @@
+{"session": "mathematiker-1", "tool": "skill_load", "args_hash": "973c18a2f5cc9acd", "ok": true, "ms": 0}
+{"session": "mathematiker-2", "tool": "skill_list", "args_hash": "44136fa355b3678a", "ok": true, "ms": 0}
+{"session": "mathematiker-2", "tool": "skill_load", "args_hash": "973c18a2f5cc9acd", "ok": true, "ms": 0}
+{"session": "mathematiker-2", "tool": "run_skill_script", "args_hash": "afe916f812af874c", "ok": false, "ms": 0}
+{"session": "mathematiker-2", "tool": "run_skill_script", "args_hash": "4081c4478ae35803", "ok": false, "ms": 0}
+{"session": "cli", "tool": "run_skill_script", "args_hash": "4e812509a863a5ad", "ok": true, "ms": 218}
+{"session": "mathematiker-2", "tool": "run_skill_script", "args_hash": "aa5de0d73d91e0aa", "ok": true, "ms": 220}
