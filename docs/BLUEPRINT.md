@@ -59,6 +59,7 @@ Genau ein Weg: `run_skill_script` (R118). Die Grenzen stehen fest, unabhängig v
 | Zeit | 120 s je Lauf, `run.budget_s` je Sitzung | R121 |
 | Ausgabe | 64 KiB je Strom, danach abgeschnitten mit Hinweis | R121 |
 | Freigabe | je (Skill, Programm), einmal je Sitzung; Vermerk im Speicher und in `tools.log` | R123 |
+| Warteschlange | `run.queue_deadline_s` (30 s), eigene Frist neben `run.timeout_s` | R143 |
 | Protokoll | `tools.log`: Skill, Programm, Anzahl Argumente, Exitcode, Dauer | R124 |
 | Image | nur auf Befehl `skillagent pull-image` | R138 |
 | Nachweis | Matrix gegen vier Server: `evidence/ST10.md` | R132 |
@@ -87,6 +88,21 @@ Ziel: jeder Server ist nutzbar. Das ist messbar nur als Matrix, nicht als Behaup
 Nachweis: `scripts/mcp_matrix.py` fährt die Serverliste und schreibt je Server Transport, Version,
 Anmeldung, Fähigkeiten und das Ergebnis eines echten Werkzeugaufrufs (R132). Eine Zelle ohne
 Aufruf ist kein Haken.
+
+## 5a. Eine Ablage, ein Prozess (R146)
+
+`serve` und `chat` öffnen beim Start `<memory_dir>/.lock` und halten eine `flock`-Sperre. Ein
+zweiter Prozess auf derselben Ablage endet mit Exitcode 1 und dem Hinweis, dass die Ablage belegt
+ist. Damit gilt die prozessweite Schreibsperre (R62, R109) auch über Prozessgrenzen. Ein
+Netzdateisystem ohne `flock` hebt die Grenze auf (RIS28) — dort bekommt jede Instanz eine eigene
+`memory_dir`.
+
+## 5b. A2A-Aufgabenfrist (R145)
+
+`a2a.task_deadline_s` (Vorgabe 300 s) begrenzt eine A2A-Aufgabe. Läuft sie ab, endet der Strom mit
+`statusUpdate` im Zustand `TASK_STATE_FAILED` und `message` „frist". `api.run_deadline_s` gilt nur
+für den HTTP-Weg. Bei Überschneidung zieht die kleinere Frist: `run.budget_s` vor
+`a2a.task_deadline_s` vor `max_turns`.
 
 ## 6. Betrieb
 
