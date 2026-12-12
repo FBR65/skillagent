@@ -1,6 +1,7 @@
-# Agent-Blaupause (Entwurf, Stand Revision 24)
+# Agent-Blaupause (Stand Revision 30)
 
-Status: **Gebaut.** ST1–ST10 sind umgesetzt und belegt (`evidence/ST1.md` … `ST10.md`). Dieses
+Status: **Gebaut und abnahmefähig.** ST1–ST10 sind umgesetzt, belegt und gepusht
+(`evidence/ST1.md` … `ST10.md`). Dieses
 Dokument beschreibt den gebauten Zustand; wo etwas fehlt, steht die Grenze im Abschnitt 7.
 
 Der Sandbox-Weg ist gebaut (`src/skillagent/sandbox.py`), der Ausgabeordner ist entschieden
@@ -57,18 +58,19 @@ Genau ein Weg: `run_skill_script` (R118). Die Grenzen stehen fest, unabhängig v
 | Umgebung | nichts durchgereicht, keine Geheimnisse | R120 |
 | Zeit | 120 s je Lauf, `run.budget_s` je Sitzung | R121 |
 | Ausgabe | 64 KiB je Strom, danach abgeschnitten mit Hinweis | R121 |
-| Freigabe | je (Skill, Programm), einmal je Sitzung, nur im Speicher | R123 |
+| Freigabe | je (Skill, Programm), einmal je Sitzung; Vermerk im Speicher und in `tools.log` | R123 |
 | Protokoll | `tools.log`: Skill, Programm, Anzahl Argumente, Exitcode, Dauer | R124 |
 | Image | nur auf Befehl `skillagent pull-image` | R138 |
+| Nachweis | Matrix gegen vier Server: `evidence/ST10.md` | R132 |
 
-**Offen (D6):** „Nur lesen" erlaubt keinen beschreibbaren Ordner. Damit kann ein Skill, der eine
-Datei erzeugt (PPTX, SVG, PNG), sein Ergebnis nicht abgeben. Drei Formen stehen zur Wahl:
+**Entschieden (E17, 2026-12-11):** je Lauf ein beschreibbarer Ordner `/out` im Container; danach
+übernimmt der Agent die Dateien nach `<run.out_dir>/<sitzung>/<lauf-id>/`. Pfade werden auf
+relative Teile reduziert (Tiefe, Größe, Dateizahl), Symbole abgelehnt, und die Übernahme ist ein
+Schreibvorgang mit eigener Freigabe (R139–R142). Ohne Freigabe bleibt es bei „nichts wird
+übernommen" — die Dateien im privaten Arbeitsordner werden gelöscht.
 
-| Form | Ergebnis | Preis |
-|---|---|---|
-| (a) streng lesend | nur Text auf `stdout` | Dateiskills liefern nichts aus |
-| (b) ein Ausgabeordner je Sitzung, danach übernommen | Dateien möglich | der Agent schreibt auf den Host |
-| (c) lesend, Ergebnis als Base64 auf `stdout` | Dateien möglich, kein Hostschreibvorgang | Größe begrenzt, Umweg über den Modellkontext |
+**Freigabevermerk:** nur im Prozessspeicher und in `tools.log` (Sitzung, Skill, Programm,
+Zeitpunkt); nach einem Neustart ist die Freigabe erneut nötig (R123).
 
 ## 5. MCP (ST10, gebaut)
 
