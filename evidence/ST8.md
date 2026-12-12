@@ -85,6 +85,21 @@ riefen `begin()` direkt. Zwei Tests greifen jetzt über einen Faden mit Zeitgren
 `scripts/mutants.sh` führt `pytest` mit `timeout 180` aus und meldet `HAENGT` getrennt von
 `GETOETET`. Ein Mutant, der hängt, ist kein getöteter Mutant.
 
+## Nachtrag R144 — der Strom mit dem offiziellen SDK
+
+`tests/test_sdk_stream.py` (Marke `integration`) startet die Fassade auf Port 8799 und liest den
+Strom mit `openai.OpenAI(...).chat.completions.create(stream=True)`:
+
+```
+SDK-Text: Künstliche Intelligenz Agent
+finish_reason: ['stop']
+Dauer: 3.2 s | Stücke: 6
+```
+
+Damit ist der Erfolgsmaßstab aus §1.1 auch für `stream: true` belegt, nicht nur für den JSON-Weg.
+Aufruf: `uv run pytest -q -m integration tests/test_sdk_stream.py` (braucht Netz und das lokale
+Modell; im Standardlauf übersprungen).
+
 ## Grenzen
 
 - **R111 ist nicht belegt.** Ohne den offiziellen `a2a`-Client ist „der Strom verträgt die

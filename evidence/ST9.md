@@ -65,6 +65,15 @@ speichert Argumente" und überlebte, weil `ToolLogger` nur einen **Hash** der Ar
 jede Änderung am Argumentinhalt ist im Protokoll unsichtbar, der Mutant war also äquivalent. An
 seiner Stelle steht jetzt „Protokoll wird nicht geschrieben", und der wird getötet.
 
+## Nachtrag Revision 31 — Frist, Sperre, Hinweis
+
+| Anforderung | Beleg |
+| --- | --- |
+| R143 Warteschlange mit eigener Frist `run.queue_deadline_s` | `test_st9_queue_has_its_own_deadline` |
+| R146 eine Ablage, ein Prozess (`flock` auf `<memory_dir>/.lock`) | `tests/test_lock.py` (3 Tests: zweite Sperre abgelehnt, Freigabe, `serve` und `chat` enden mit 1) |
+| R25 Kürzung des Wiki-Index wird im Prompt benannt | `test_st9_index_truncation_is_visible`, `tests/test_memory_wiki.py::test_r25_index_is_cut_at_a_complete_line` |
+| R145 A2A-Aufgabenfrist endet mit `TASK_STATE_FAILED` und „frist" | `tests/test_a2a_stream.py::test_r145_task_deadline_ends_with_failed` |
+
 ## Grenzen, die der Bau nicht aufhebt
 
 - **Rootless Podman ist eine Grenze, kein Beweis.** Ein Ausbruch aus dem Container ist nicht
