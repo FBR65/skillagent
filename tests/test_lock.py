@@ -29,13 +29,19 @@ def test_r146_lock_is_released(tmp_path: Path) -> None:
         assert zweite.path.exists()
 
 
-def test_r146_serve_and_chat_refuse_a_second_instance(tmp_path: Path, capsys: object) -> None:
+def test_r146_serve_and_chat_refuse_a_second_instance(
+    tmp_path: Path, capsys: object, monkeypatch: object
+) -> None:
     """`serve` endet mit 1, wenn die Ablage belegt ist (R146)."""
     from skillagent import cli
 
     ablage = tmp_path / "mem"
     datei = tmp_path / "agent.toml"
     datei.write_text(f'memory_dir = "{ablage}"\nskills_dir = "./skills"\n', encoding="utf-8")
+    def kein_server(*args: object, **kwargs: object) -> None:
+        raise AssertionError("ohne Sperre wurde ein Server gestartet")
+
+    monkeypatch.setattr("uvicorn.run", kein_server)
     sperre = MemoryLock(ablage)
     sperre.acquire()
     try:

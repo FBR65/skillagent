@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -690,14 +691,17 @@ def test_st9_queue_has_its_own_deadline(policy: SandboxPolicy, skill: Path) -> N
     from dataclasses import replace as _replace
 
     sandbox = Sandbox(
-        _replace(policy, max_parallel=1, queue_deadline_s=0.05, timeout_s=99.0),
+        _replace(policy, max_parallel=1, queue_deadline_s=0.5, timeout_s=0.001),
         runner=FakeRunner(),
     )
     sandbox._slots.acquire()
     try:
+        beginn = time.perf_counter()
         ergebnis = sandbox.run(skill, "python3", ["scripts/rechne.py"], session="s1")
+        gedauert = time.perf_counter() - beginn
         assert ergebnis.stop_reason == "belegt"
-        assert ergebnis.duration_ms == 0
+        # Die Wartezeit kommt aus queue_deadline_s (0,5 s), nicht aus timeout_s (1 ms).
+        assert gedauert >= 0.4, gedauert
     finally:
         sandbox._slots.release()
 

@@ -222,7 +222,7 @@ run_mutant "M70 Ausgabegrenze ignoriert" src/skillagent/sandbox.py \
 run_mutant "M71 Budget ignoriert" src/skillagent/sandbox.py \
     '            return verbraucht < self.policy.budget_s' '            return True'
 run_mutant "M72 Nebenlaeufigkeit unbegrenzt" src/skillagent/sandbox.py \
-    '        if not self._slots.acquire(timeout=self.policy.timeout_s):' '        if False:'
+    '        if not self._slots.acquire(timeout=self.policy.queue_deadline_s):' '        if False:'
 run_mutant "M73 run_skill_script ohne Freigabe" src/skillagent/sandbox.py \
     '        writes=True,' '        writes=False,'
 # M74 hieß früher "Protokoll speichert Argumente" und überlebte: `ToolLogger` schreibt nur einen
@@ -260,8 +260,11 @@ run_mutant "M86 Matrix ohne echten Aufruf" scripts/mcp_matrix.py \
     '            text = client.call_tool(server.tool, dict(server.arguments))' '            text = "ok"'
 run_mutant "M87 Sperre wird nicht gesetzt" src/skillagent/lock.py \
     '            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)' '            pass'
-run_mutant "M88 Sperre wird nicht freigegeben" src/skillagent/lock.py \
-    '        fcntl.flock(self._handle, fcntl.LOCK_UN)' '        pass'
+# M88 hieß "Sperre wird nicht freigegeben" und überlebte: `os.close` gibt eine flock-Sperre
+# ohnehin frei, das explizite LOCK_UN ist damit nicht beobachtbar. Ersetzt durch "Datei bleibt
+# offen", was die Sperre wirklich hält.
+run_mutant "M88 Sperrdatei bleibt offen" src/skillagent/lock.py \
+    '        os.close(self._handle)' '        pass'
 run_mutant "M89 serve startet ohne Sperre" src/skillagent/cli.py \
     '    try:
         sperre = MemoryLock(config.memory_dir)
@@ -274,4 +277,4 @@ run_mutant "M90 Aufgabenfrist wird ignoriert" src/skillagent/a2a_server.py \
 run_mutant "M91 Index-Kuerzung bleibt stumm" src/skillagent/wiki.py \
     '        gekuerzt.append(INDEX_GEKUERZT.format(anzahl=len(text.splitlines()) - len(gekuerzt)))' '        pass'
 run_mutant "M92 Warteschlange nutzt die Laufzeit als Frist" src/skillagent/sandbox.py \
-    '        if not self._slots.acquire(timeout=self.policy.queue_deadline_s):' '        if not self._slots.acquire(timeout=0.0001):'
+    '        if not self._slots.acquire(timeout=self.policy.queue_deadline_s):' '        if not self._slots.acquire(timeout=self.policy.timeout_s):'
