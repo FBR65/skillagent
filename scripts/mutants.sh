@@ -258,3 +258,20 @@ run_mutant "M85 Tokenablauf ignoriert" src/skillagent/mcp_auth.py \
     '        if gueltig_bis and gueltig_bis < time.time():' '        if False:'
 run_mutant "M86 Matrix ohne echten Aufruf" scripts/mcp_matrix.py \
     '            text = client.call_tool(server.tool, dict(server.arguments))' '            text = "ok"'
+run_mutant "M87 Sperre wird nicht gesetzt" src/skillagent/lock.py \
+    '            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)' '            pass'
+run_mutant "M88 Sperre wird nicht freigegeben" src/skillagent/lock.py \
+    '        fcntl.flock(self._handle, fcntl.LOCK_UN)' '        pass'
+run_mutant "M89 serve startet ohne Sperre" src/skillagent/cli.py \
+    '    try:
+        sperre = MemoryLock(config.memory_dir)
+        sperre.acquire()
+    except LockError as fehler:
+        print(str(fehler), file=sys.stderr)
+        return 1' '    sperre = None'
+run_mutant "M90 Aufgabenfrist wird ignoriert" src/skillagent/a2a_server.py \
+    '            if time.time() > aufgabe_frist:' '            if False:'
+run_mutant "M91 Index-Kuerzung bleibt stumm" src/skillagent/wiki.py \
+    '        gekuerzt.append(INDEX_GEKUERZT.format(anzahl=len(text.splitlines()) - len(gekuerzt)))' '        pass'
+run_mutant "M92 Warteschlange nutzt die Laufzeit als Frist" src/skillagent/sandbox.py \
+    '        if not self._slots.acquire(timeout=self.policy.queue_deadline_s):' '        if not self._slots.acquire(timeout=0.0001):'

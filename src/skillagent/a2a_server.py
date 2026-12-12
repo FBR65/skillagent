@@ -13,7 +13,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from skillagent.a2a_tasks import TASK_STATE_WORKING, TERMINAL_STATES, TaskStore
+from skillagent.a2a_tasks import (
+    TASK_STATE_FAILED,
+    TASK_STATE_WORKING,
+    TERMINAL_STATES,
+    TaskStore,
+)
 from skillagent.config import AgentConfig
 
 AgentFactory = Callable[[str], Any]
@@ -44,6 +49,7 @@ class A2AApp:
         skills: list[dict[str, Any]] | None = None,
         streaming: bool = False,
         ping_s: float = 15.0,
+        task_deadline_s: float | None = None,
     ) -> None:
         """Wire the server; nothing listens yet."""
         self.config = config
@@ -52,6 +58,12 @@ class A2AApp:
         self.skills = skills or []
         self.streaming = streaming
         self.ping_s = max(0.05, float(ping_s))
+        self.task_deadline_s = (
+            float(task_deadline_s)
+            if task_deadline_s is not None
+            else float(config.a2a_task_deadline_s)
+        )
+        self.task_started: dict[str, float] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
 
@@ -165,6 +177,7 @@ class A2AApp:
             return _error(kennung, -32602, "message enthält keinen Text")
         context_id = str(nachricht.get("contextId") or "") or str(_uuid())
         aufgabe = self.store.create(context_id, nachricht)
+        self.task_started[aufgabe.id] = time.time()
         erster_stand = aufgabe.to_json()  # vor dem Agentenlauf festhalten (R70)
 
         def arbeite() -> None:
@@ -213,6 +226,7 @@ class A2AApp:
             return "data: " + json.dumps(rahmen) + "\n\n"
 
         frist = time.time() + STREAM_TIMEOUT_S
+        aufgabe_frist = self.task_started.get(aufgabe.id, time.time()) + self.task_deadline_s
         naechstes_ping = time.monotonic() + self.ping_s
         yield sende({"task": first_doc})
         while True:
@@ -254,6 +268,24 @@ class A2AApp:
                                             f"{STREAM_TIMEOUT_S:.0f} s; die Aufgabe läuft weiter."
                                         }
                                     ],
+                                },
+                            },
+                        }
+                    }
+                )
+                return
+            if time.time() > aufgabe_frist:
+                self.store.fail(aktuell.id, "frist")
+                yield sende(
+                    {
+                        "statusUpdate": {
+                            "taskId": aktuell.id,
+                            "contextId": aktuell.context_id,
+                            "status": {
+                                "state": TASK_STATE_FAILED,
+                                "message": {
+                                    "role": "ROLE_AGENT",
+                                    "parts": [{"text": "frist"}],
                                 },
                             },
                         }

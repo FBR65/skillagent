@@ -236,3 +236,45 @@ def test_streaming_without_the_flag_is_refused(config: AgentConfig) -> None:
             {"message": {"role": "ROLE_USER", "parts": [{"text": "hallo"}]}},
         )
     assert antwort.json()["error"]["code"] == -32004
+
+
+def test_r145_task_deadline_ends_with_failed() -> None:
+    """Läuft die Aufgabenfrist ab, endet der Strom mit TASK_STATE_FAILED und „frist\" (R145)."""
+    import time as _time
+    from pathlib import Path as _Path
+    from tempfile import mkdtemp
+
+    from fastapi.testclient import TestClient
+
+    from skillagent.a2a_server import A2AApp
+    from skillagent.a2a_tasks import TaskStore
+    from skillagent.config import load_config
+
+    class Langsam:
+        def ask(self, frage: str) -> object:
+            _time.sleep(3)
+            return type("A", (), {"text": "zu spät"})()
+
+    cfg = load_config(env={"SKILLAGENT_PROFILE": "local"})
+    app = A2AApp(
+        cfg,
+        store=TaskStore(_Path(mkdtemp())),
+        agent_factory=lambda context_id: Langsam(),
+        skills=[],
+        streaming=True,
+        ping_s=5.0,
+        task_deadline_s=0.2,
+    ).app()
+    client = TestClient(app)
+    antwort = client.post(
+        "/rpc",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "SendStreamingMessage",
+            "params": {"message": {"role": "ROLE_USER", "parts": [{"text": "hallo"}]}},
+        },
+        headers={"A2A-Version": "1.0", "Accept": "text/event-stream"},
+    )
+    assert "TASK_STATE_FAILED" in antwort.text
+    assert '"frist"' in antwort.text or '"text": "frist"' in antwort.text

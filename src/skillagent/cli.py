@@ -17,6 +17,7 @@ from skillagent.a2a_tasks import TaskStore
 from skillagent.builtin import memory_tools, notes_tools
 from skillagent.config import AgentConfig, ConfigError, load_config
 from skillagent.llm import ChatClient
+from skillagent.lock import LockError, MemoryLock
 from skillagent.loop import Agent
 from skillagent.mcp_client import McpServerConfig, mcp_tools, start_servers
 from skillagent.memory import SessionStore, ToolLogger
@@ -234,6 +235,12 @@ def _serve(
     http: bool = False,
 ) -> int:
     """Run the A2A server, the MCP server (`mcp=True`) or the HTTP API (`http=True`)."""
+    try:
+        sperre = MemoryLock(config.memory_dir)
+        sperre.acquire()
+    except LockError as fehler:
+        print(str(fehler), file=sys.stderr)
+        return 1
     if mcp and http:
         raise ConfigError(
             "Die Schalter --mcp und --http lassen sich nicht verbinden: --mcp startet den "
@@ -442,6 +449,12 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
             config = _config_from(args)
         except ConfigError as exc:
             print(f"Konfigurationsfehler: {exc}", file=sys.stderr)
+            return 1
+        try:
+            sperre = MemoryLock(config.memory_dir)
+            sperre.acquire()
+        except LockError as fehler:
+            print(str(fehler), file=sys.stderr)
             return 1
         agent = build_agent(config, args["session"])
 

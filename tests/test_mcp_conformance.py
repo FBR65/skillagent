@@ -535,18 +535,18 @@ def test_st10_config_accepts_transport_and_auth(tmp_path: Path) -> None:
 
     datei = tmp_path / "agent.toml"
     datei.write_text(
-        '[[mcp.servers]]\n'
+        "[[mcp.servers]]\n"
         'name = "alt"\n'
         'url = "https://s.test/sse"\n'
         'transport = "sse"\n'
         'auth = "bearer"\n'
         'token_env = "TOK"\n'
         "\n"
-        '[[mcp.servers]]\n'
+        "[[mcp.servers]]\n"
         'name = "vor"\n'
         'url = "https://s2.test/mcp"\n'
         'auth = "oauth-static"\n'
-        '[mcp.servers.oauth]\n'
+        "[mcp.servers.oauth]\n"
         'token_url = "https://a/token"\n'
         'client_id = "i"\n',
         encoding="utf-8",

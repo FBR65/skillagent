@@ -29,7 +29,17 @@ PROFILES: dict[str, Profile] = {
 }
 
 A2A_KEYS: frozenset[str] = frozenset(
-    {"name", "description", "host", "port", "rpc_path", "token", "max_body_bytes", "peers"}
+    {
+        "name",
+        "description",
+        "host",
+        "port",
+        "rpc_path",
+        "token",
+        "max_body_bytes",
+        "peers",
+        "task_deadline_s",
+    }
 )
 
 API_KEYS: frozenset[str] = frozenset(
@@ -71,6 +81,7 @@ class AgentConfig:
     a2a_token: str
     a2a_max_body_bytes: int
     a2a_peers: tuple[str, ...]
+    a2a_task_deadline_s: float = 300.0
     api_jwt_secret: str = ""
     api_jwt_subjects: tuple[str, ...] = ()
     api_jwt_ttl_s: int = 3600
@@ -164,7 +175,15 @@ _INT_KEYS = frozenset(
     }
 )
 _FLOAT_KEYS = frozenset(
-    {"temperature", "api_run_deadline_s", "api_stream_ping_s", "run_timeout_s", "run_queue_deadline_s", "run_budget_s"}
+    {
+        "temperature",
+        "a2a_task_deadline_s",
+        "api_run_deadline_s",
+        "api_stream_ping_s",
+        "run_timeout_s",
+        "run_queue_deadline_s",
+        "run_budget_s",
+    }
 )
 _PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir", "run_out_dir"})
 _BOOL_KEYS = frozenset({"api_hide_details", "run_enabled", "run_partial_ok"})
@@ -358,6 +377,7 @@ def load_config(
         "a2a_port": 8787,
         "a2a_rpc_path": "/rpc",
         "a2a_token": "",
+        "a2a_task_deadline_s": 300.0,
         "a2a_max_body_bytes": 1048576,
         "a2a_peers": (),
         "api_jwt_secret": "",
@@ -434,6 +454,7 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         a2a_port=int(values["a2a_port"]),
         a2a_rpc_path=str(values["a2a_rpc_path"]),
         a2a_token=str(values["a2a_token"]),
+        a2a_task_deadline_s=float(values["a2a_task_deadline_s"]),
         a2a_max_body_bytes=int(values["a2a_max_body_bytes"]),
         a2a_peers=tuple(peers),
         api_jwt_secret=str(values["api_jwt_secret"]),

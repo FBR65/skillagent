@@ -16,9 +16,7 @@ LINK = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
 REQUIRED_FRONTMATTER = ("title", "created", "updated")
 
 
-INDEX_GEKUERZT = (
-    "… Index gekürzt (run.wiki_index_budget); weitere Seiten über memory_search.\n"
-)
+INDEX_GEKUERZT = "… Index gekürzt (run.wiki_index_budget); weitere Seiten über memory_search.\n"
 """Zeile, die im Prompt steht, wenn der Index nicht vollständig passt (R25)."""
 
 SCHREIBSPERRE = threading.Lock()
