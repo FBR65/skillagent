@@ -49,6 +49,7 @@ API_KEYS: frozenset[str] = frozenset(
         "jwt_ttl_s",
         "max_concurrent_runs",
         "max_queued_requests",
+        "queue_wait_s",
         "max_body_bytes",
         "run_deadline_s",
         "stream_ping_s",
@@ -87,6 +88,7 @@ class AgentConfig:
     api_jwt_ttl_s: int = 3600
     api_max_concurrent_runs: int = 4
     api_max_queued_requests: int = 16
+    api_queue_wait_s: float = 60.0
     api_max_body_bytes: int = 1048576
     api_run_deadline_s: float = 300.0
     api_stream_ping_s: float = 15.0
@@ -166,6 +168,7 @@ _INT_KEYS = frozenset(
         "api_jwt_ttl_s",
         "api_max_concurrent_runs",
         "api_max_queued_requests",
+        "api_queue_wait_s",
         "api_max_body_bytes",
         "run_max_output_bytes",
         "run_max_parallel",
@@ -180,6 +183,7 @@ _FLOAT_KEYS = frozenset(
         "a2a_task_deadline_s",
         "api_run_deadline_s",
         "api_stream_ping_s",
+        "api_queue_wait_s",
         "run_timeout_s",
         "run_queue_deadline_s",
         "run_budget_s",
@@ -385,6 +389,7 @@ def load_config(
         "api_jwt_ttl_s": 3600,
         "api_max_concurrent_runs": 4,
         "api_max_queued_requests": 16,
+        "api_queue_wait_s": 60.0,
         "api_max_body_bytes": 1048576,
         "api_run_deadline_s": 300.0,
         "api_stream_ping_s": 15.0,
@@ -462,6 +467,7 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         api_jwt_ttl_s=int(values["api_jwt_ttl_s"]),
         api_max_concurrent_runs=int(values["api_max_concurrent_runs"]),
         api_max_queued_requests=int(values["api_max_queued_requests"]),
+        api_queue_wait_s=float(values["api_queue_wait_s"]),
         api_max_body_bytes=int(values["api_max_body_bytes"]),
         api_run_deadline_s=float(values["api_run_deadline_s"]),
         api_stream_ping_s=float(values["api_stream_ping_s"]),

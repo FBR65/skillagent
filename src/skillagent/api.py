@@ -113,7 +113,15 @@ class _Runner:
                     f"{self.waiting} warten. Später erneut versuchen.",
                 )
             self.waiting += 1
-        self.slots.acquire()
+        # Ohne Grenze beim Warten bliebe eine Anfrage unbegrenzt offen (R147).
+        if not self.slots.acquire(timeout=self.config.api_queue_wait_s):
+            with self.waiting_guard:
+                self.waiting -= 1
+            raise _Fehler(
+                503,
+                "Kein Platz frei: alle Laeufe belegt und die Wartezeit von "
+                f"{self.config.api_queue_wait_s:.0f} s ist um. Spaeter erneut versuchen.",
+            )
         with self.waiting_guard:
             self.waiting -= 1
 

@@ -38,6 +38,7 @@ def test_r146_serve_and_chat_refuse_a_second_instance(
     ablage = tmp_path / "mem"
     datei = tmp_path / "agent.toml"
     datei.write_text(f'memory_dir = "{ablage}"\nskills_dir = "./skills"\n', encoding="utf-8")
+
     def kein_server(*args: object, **kwargs: object) -> None:
         raise AssertionError("ohne Sperre wurde ein Server gestartet")
 

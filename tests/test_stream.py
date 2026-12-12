@@ -355,7 +355,7 @@ def test_r110_queue_limits_waiters(config: Any) -> None:
 
 def test_r110_full_queue_is_429_with_retry_after(config: Any) -> None:
     """Ist der einzige Platz belegt und die Warteschlange voll, antwortet der Weg mit 429."""
-    cfg = _cfg(config, api_max_concurrent_runs=1, api_max_queued_requests=0)
+    cfg = _cfg(config, api_max_concurrent_runs=1, api_max_queued_requests=0, api_queue_wait_s=0.2)
     app = build_app(cfg, agent_factory=lambda session: StreamAgent())
     app.state.runner.begin()
     client = TestClient(app, base_url=f"http://{cfg.a2a_host}:{cfg.a2a_port}")
@@ -785,3 +785,50 @@ def test_st8_bool_and_tuple_values_from_code(tmp_path: Any) -> None:
     assert _coerce("api_hide_details", True) is True
     assert _coerce("api_hide_details", "nein") is False
     assert _coerce("api_allowed_hosts", ["a", "b"]) == ("a", "b")
+
+
+def test_r110_queue_limit_is_checked_before_waiting(config: Any) -> None:
+    """Die Grenze wird vor dem Warten geprüft, ohne blockierenden Hauptfaden (R110).
+
+    Der HTTP-Weg ist durch `test_r110_full_queue_is_429_with_retry_after` abgedeckt; dieser Test
+    prüft dieselbe Entscheidung direkt. Grund: blockiert die Warteschlange, hält der blockierte
+    Anfragefaden den Lauf am Ende offen — ein hängender Prüfstand ist kein Urteil.
+    """
+    cfg = _cfg(config, api_max_concurrent_runs=1, api_max_queued_requests=0)
+    app = build_app(cfg, agent_factory=lambda session: StreamAgent())
+    runner = app.state.runner
+    runner.slots.acquire()
+    fehler: list[BaseException] = []
+
+    def versuchen() -> None:
+        try:
+            runner.begin()
+        except BaseException as exc:  # noqa: BLE001 - der Fehler ist das Ergebnis
+            fehler.append(exc)
+
+    try:
+        faden = threading.Thread(target=versuchen, daemon=True)
+        faden.start()
+        faden.join(timeout=2.0)
+        assert faden.is_alive() or fehler, "begin kehrte ohne Platz und ohne Fehler zurück"
+        assert fehler and getattr(fehler[0], "status", 429) == 429
+    finally:
+        runner.slots.release()
+
+
+def test_r147_queue_wait_is_bounded(config: Any) -> None:
+    """Ohne freien Platz endet die Wartezeit nach `api.queue_wait_s` mit 503 (R147)."""
+    cfg = _cfg(config, api_max_concurrent_runs=1, api_max_queued_requests=1, api_queue_wait_s=0.2)
+    app = build_app(cfg, agent_factory=lambda session: StreamAgent())
+    runner = app.state.runner
+    runner.slots.acquire()
+    beginn = time.perf_counter()
+    try:
+        with pytest.raises(Exception) as fehler:
+            runner.begin()
+        gedauert = time.perf_counter() - beginn
+        assert getattr(fehler.value, "status", None) == 503
+        assert gedauert >= 0.2, gedauert
+        assert runner.waiting == 0
+    finally:
+        runner.slots.release()
