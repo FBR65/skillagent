@@ -1,9 +1,49 @@
 # SPEC — skillagent
 
-Status: Revision 33 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 35 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) mit `evidence/ST8.md`, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`. **ST9 und ST10 sind ebenfalls gebaut, belegt und gepusht:** Sandbox-Ausführung mit `evidence/ST9.md` (Echtlauf im Container, 75 von 75 Mutanten, 411 Tests) und MCP-Konformität mit `evidence/ST10.md` (Matrix gegen vier echte Server, 86 von 86 Mutanten, 441 Tests). Stand: Commit `6cb956d` auf `origin/master`. Auf Profil `local` lief der Echtlauf als `search_notes` → `read_note`; R58 ist damit auf `local` im Werkzeugnamen nicht wörtlich erfüllt, auf `cloud` dagegen mit `list_notes` → `memory_search` → `read_note` (`evidence/ST-G.md`). Offen ist die Abnahme durch Frank sowie ST11 (R148–R152, noch nicht gebaut).
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 33 (zwei Mängel aus dem Lauf `raetsel-fr-2`: geladene Skill-Texte wurden wörtlich wiedergegeben, und das Ausgabeformat der Skills war nur halb eingehalten — R148–R152, ST11)
+Revision: 35 (§0 erklärt das ganze System in einfacher Sprache; §6.18 erklärt Stufe 11)
+
+## 0. In einfacher Sprache: was das System tut
+
+Dieser Abschnitt erklärt das Ganze ohne Kennungen. Die verbindlichen Zeilen stehen ab §6.
+
+**Was es ist.** Ein kleiner Agent, der mit jedem OpenAI-kompatiblen Modell läuft. Er hat
+Werkzeuge (Notizen, Gedächtnis, Skills, fremde Server) und eine Schleife: Frage, Werkzeug,
+Antwort, nächster Schritt. Er kann nichts, was nicht in einem Werkzeug steckt — er ist
+absichtlich dünn, damit die Mechanik sichtbar bleibt.
+
+**Wie ein Lauf aussieht.**
+
+1. Der Nutzer stellt eine Frage.
+2. Der Agent bekommt einen Grundauftrag: nutze die Werkzeuge, erfinde nichts, antworte auf
+   Deutsch, und gib geladene Skill-Texte nicht ab.
+3. Das Modell entscheidet, ob es ein Werkzeug braucht. Braucht es eins, ruft es das Werkzeug.
+4. Das Werkzeug antwortet mit Text. Der Agent gibt den Text an das Modell zurück.
+5. Das wiederholt sich, bis das Modell antwortet oder die Schrittzahl erreicht ist.
+6. Schreibende Werkzeuge halten vorher an und fragen einen Menschen.
+
+**Was die Teile tun.**
+
+| Teil | Was es tut | Was du davon hast |
+|---|---|---|
+| Werkzeuge | Notizen lesen und schreiben, Gedächtnis durchsuchen, Skills laden, fremde Programme im Container starten | der Agent kann etwas, statt nur zu reden |
+| Skills | Anleitungen als Textdatei; der Agent lädt sie bei Bedarf | eine Aufgabe lässt sich durch eine Datei ändern, nicht durch Code |
+| Gedächtnis | Sitzungen als Protokoll, Wissen als verlinktes Wiki | der Agent weiß beim nächsten Mal noch etwas |
+| MCP | der Agent nutzt fremde Werkzeugserver, und er bietet seine eigenen an | fremde Fähigkeiten ohne Umbau |
+| A2A | andere Agenten schicken ihm Aufgaben, auch als Strom | er ist Teil eines Verbunds |
+| HTTP-API | `/chat` für eigene Programme, `/v1/chat/completions` für OpenAI-Clients | der Agent wird zum Dienst |
+| Sandbox | fremde Programme laufen im Container ohne Netz, nur lesend | fremder Code kann dem Rechner nichts tun |
+| Konfiguration | eine Datei beschreibt eine Einsatzumgebung vollständig | gleicher Code, anderer Einsatz |
+
+**Was es nicht tut.** Keine Shell im Agentenprozess, kein unbegrenzter Lauf, keine
+Weboberfläche, keine Werkzeuge des Aufrufers über die Fassade. Jede dieser Grenzen steht als
+Nicht-Ziel in §2 mit einem Grund.
+
+**Wie die Stufen zusammenhängen.** Stufe 1 bis 10 sind gebaut und belegt. Stufe 11 ist
+vorgeschlagen und noch nicht gebaut; sie ändert, wie der Agent mit Skill-Texten umgeht, und
+§6.18 erklärt sie in einfacher Sprache. Jede Stufe endet mit Bericht und Haltepunkt (§11).
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -634,6 +674,43 @@ anderer Pfad, keine Option „ohne Container".
 | R137 | **Ein Beispiel pro Bauart:** die Blaupause enthält drei fertige `agent.toml`-Beispiele — „Notizen" (heute), „Skill-Runner" (Sandbox, lesend), „Doku-Assistent" (MCP mit Anmeldung). Jedes Beispiel wird in einem Test geladen und geprüft | ST9 |
 | R138 | `skillagent pull-image` beschafft das Sandbox-Image ausschließlich auf ausdrücklichen Befehl, zeigt vorher Image-Name und Quelle und zieht nur bei Bestätigung | ST9 |
 
+### 6.18 Was ST11 ändert — in einfacher Sprache (durch E19 beauftragt)
+
+Diese Stufe behebt zwei Mängel aus dem Lauf `raetsel-fr-2`. Die Zahlen stammen aus dessen
+Sitzungsprotokoll: Die Antwort war **5.882 Zeichen** lang, **114 von 138 Zeilen** standen
+**wortgleich** in den beiden geladenen Skill-Dokumenten (77 Prozent der Zeichen), und die
+geforderten Abschnitte fehlten teils. Die eigentliche Antwort war drei Zeilen lang.
+
+**Was bisher passierte.** Der Agent rief `skill_load` auf. Das Werkzeug gab das ganze
+Skill-Dokument zurück, rund 2.000 Zeichen. Das kleine Modell nahm diesen Text als Vorlage für
+seine Endantwort und schrieb ihn ab. Die Regel, wie eine Antwort aussehen soll, stand im
+Dokument — mitten im abgeschriebenen Text, und wurde dabei übersehen.
+
+**Was jetzt passiert.**
+
+| Schritt | Vorher | Nachher |
+|---|---|---|
+| Was der Agent vom Skill zu sehen bekommt | das ganze Dokument, 2.158 und 2.459 Zeichen | eine Kurzfassung unter 800 Zeichen: Name, Beschreibung, Version, „Wann anwenden", „Ausgabeformat", Hinweis auf mitgelieferte Programme, Schlusszeile „Nicht zitieren." |
+| Was in der Antwort landet | der Skill-Text, zu 77 Prozent | die Abschnitte, die das „Ausgabeformat" des Skills verlangt |
+| Der volle Skill-Text | immer und sofort | nur auf ausdrückliche Anforderung, und nur einmal je Sitzung |
+| Ein fremder Skill ohne „Ausgabeformat" | Fehler oder leere Antwort | eine Zeile „kein Output format angegeben", kein Fehler |
+
+**Wie ein Lauf jetzt aussieht.** Der Agent fragt die Skill-Liste ab. Er lädt den Skill und
+bekommt die Kurzfassung. Darin steht das Ausgabeformat, also weiß er, welche Abschnitte seine
+Antwort braucht. Er rechnet oder übersetzt, und die Antwort besteht aus diesen Abschnitten in
+der vorgeschriebenen Reihenfolge. Braucht er wirklich den vollen Wortlaut — etwa eine
+Sonderregel —, fordert er ihn mit `full=true` an.
+
+**Was das nicht leistet.** Ein kleines Modell kann eine Regel weiterhin übergehen. Dagegen hilft
+nicht die Regel allein, sondern die kleinere Textmenge: Was nicht im Gespräch steht, kann nicht
+abgeschrieben werden. Ob es gereicht hat, sagt der Lauf aus R152, nicht die Absicht.
+
+**Woran die Abnahme hängt.** Ein echter Lauf mit den beiden Referenz-Skills: Antwort unter
+1.200 Zeichen, die Abschnitte „Übersetzung" und „Wortlaut" beziehungsweise „Bedingungen",
+„Probe" und „Lösung" vorhanden, die Zeichenzahl aus dem Sitzungsprotokoll gelesen. Die
+verbindlichen Zeilen stehen in §6.4 (R148), §6.6 (R33, R149–R151) und §6.12 (R152).
+
+
 ## 7. Invarianten
 
 | ID | Invariante |
@@ -895,6 +972,8 @@ Stille ist keine Freigabe.
 | 31 | 2026-12-11 | Zweiter Review-Lauf: R144 (SDK-Strom), R145 (A2A-Frist und Vorrang), R134 ohne „Freigabemodus", R146 (flock) mit RIS28, R25 mit Kürzungshinweis, `run.queue_deadline_s` (R143), R140 mit Übernahmefreigabe |
 | 32 | 2026-12-11 | Befund aus dem Mutantenlauf: R147 (`api.queue_wait_s`, 503 nach Ablauf) mit RIS29; R110 nennt die Grenze; Test für die Warteschlange prüft die Entscheidung jetzt ohne blockierenden Anfragefaden |
 | 33 | 2026-12-11 | Zwei Mängel aus dem Lauf `raetsel-fr-2`: R148 (Prompt-Regel gegen Wiedergabe und für `Output format`), R149–R151 (Kurzfassung, `full`, Agent-Skills ohne `Output format`), R152 (Echtlauf als Abnahme), R33 auf die Kurzfassung bezogen, ALT20/ALT21, RIS30, ST11, E19. Review Runde 1 (0 Blocker, 2 Major, 5 Nit): R115/R117 auf den gebauten Stand von ST9 gebracht, R31 und R33 stufengenau gefasst, R148 um die Ausnahme für die Antwortabschnitte ergänzt, RIS22-Satzfehler behoben, RIS-Tabelle sortiert; Befund 1 war ein Berichtsfehler (R147 steht bereits in §6.14 mit Stufe ST8). Runde 2 (0 Blocker, 5 Major, 4 Nit): Statuszeile zitiert jetzt 441 Tests aus `evidence/ST10.md` und Commit `6cb956d`, R58-Abweichung auf Profil `local` im Status genannt, R139 beschreibt den gebauten `/out`-Mount statt `tmpfs`, R94 um 429/503 ergänzt, R145 grenzt `run.budget_s` ab, R146 nennt alle Betriebsarten, R110-Stufenzelle repariert. Offen bleiben nur Messungen in der EVIDENCE (R102 Erstes-Byte, Skip-Grund-Differenz). Runde 3 (0 Blocker, 2 Major): §10.2 auf E11–E19 gezogen, R58-Abweichung je Profil in der Statuszeile getrennt; E20 für das Löschen der Beispielordner, R58 verweist auf `evidence/ST-G.md` |
+| 34 | 2026-12-11 | §6.18 ergänzt: Was ST11 ändert, in einfacher Sprache — gemessene Zahlen des Laufs `raetsel-fr-2`, Vorher/Nachher-Tabelle, Ablauf, Grenzen, Abnahme. Keine Anforderung geändert. Auslöser: Franks Satz „nichts von dem wirklich erklärt was passiert … nicht für einen Menschen" |
+| 35 | 2026-12-11 | §0 „In einfacher Sprache" ergänzt: was das System ist, wie ein Lauf abläuft, was die Teile tun, was es nicht tut, wie die Stufen zusammenhängen. Keine Anforderung geändert. Auslöser: Franks „Komplett!" auf die Frage, ob nur die neue Stelle oder das ganze Dokument verständlich werden soll |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
