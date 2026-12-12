@@ -159,6 +159,22 @@ uv run python -m skillagent skills sync https://github.com/sf-scalar/skiLL.Md
 uv run python -m skillagent skills list
 ```
 
+## MCP: every server (ST10)
+
+The client speaks three transports and four auth modes, chosen per server in the TOML:
+
+| Setting | Values |
+|---|---|
+| `transport` | `stdio` (default with `command`), `http` (default with `url`), `sse` (older stream) |
+| `auth` | `none`, `headers` (values may use `${VAR}`), `bearer` (token from `token_env`), `oauth-static` (token_url, client_id, client_secret), `oauth` (browser flow — **not built**, fails with a named reason) |
+| capabilities | `tools`, `resources`, `prompts`; a capability the server does not offer is not called |
+| versions | the revision the server offers is accepted and recorded; only unknown revisions fail |
+| sessions | `Mcp-Session-Id` is kept, a `404` rebuilds it once |
+
+`python3 scripts/mcp_matrix.py` runs four real servers (two stdio, two HTTP) and writes one row
+per server with transport, version, capabilities and the result of a real tool call. Nothing is
+ticked without a call. Result: `evidence/ST10.md`.
+
 ## Running skills inside a container (ST9)
 
 A skill that brings `scripts/` can be run through one tool, `run_skill_script`, and only when
