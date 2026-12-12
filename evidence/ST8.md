@@ -100,6 +100,18 @@ Damit ist der Erfolgsmaßstab aus §1.1 auch für `stream: true` belegt, nicht n
 Aufruf: `uv run pytest -q -m integration tests/test_sdk_stream.py` (braucht Netz und das lokale
 Modell; im Standardlauf übersprungen).
 
+## Nachtrag R147 — begrenzte Wartezeit in der Warteschlange
+
+Der Mutantenlauf zu R110 hat eine Lücke aufgedeckt, die kein Review gefunden hatte: eine Anfrage,
+die auf einen freien Platz wartete, wartete **unbegrenzt**. Jetzt begrenzt `api.queue_wait_s`
+(Vorgabe 60 s) das Warten; danach antwortet der Weg mit 503, und der Wartezähler wird
+zurückgesetzt, damit abgelaufene Anfragen die Länge `api.max_queued_requests` nicht belegen.
+
+Belegt durch `test_r147_queue_wait_is_bounded` (misst die Wartezeit, prüft 503 und den Zähler) und
+`test_r110_queue_limit_is_checked_before_waiting` (prüft die Grenzentscheidung ohne blockierenden
+Anfragefaden). Der Mutant „Warteschlange unbegrenzt" (M49) wird dadurch in etwa zwei Sekunden
+getötet; vorher lief er in die Zeitgrenze und zog den ganzen Prüfstand mit.
+
 ## Grenzen
 
 - **R111 ist nicht belegt.** Ohne den offiziellen `a2a`-Client ist „der Strom verträgt die
