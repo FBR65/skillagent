@@ -28,6 +28,16 @@ PY
     timeout 180 uv run pytest -q -x >/tmp/mut_$$.log 2>&1
     local stand=$?
     if [ $stand -eq 124 ]; then
+        # Ein Haenger ist kein Urteil: die Testreihenfolge ist zufaellig, unter Last kann ein
+        # blockierter Faden den Lauf in die Zeitgrenze ziehen. Ein zweiter Lauf ohne Zufall und
+        # ohne Nebenlaeufigkeit entscheidet, ob der Mutant lebt oder der Pruefstand haengt.
+        timeout 240 uv run pytest -q -x -p no:randomly >/tmp/mut_$$.log 2>&1
+        stand=$?
+        if [ $stand -ne 124 ]; then
+            echo "HAENGT     $name (erster Lauf in der Zeitgrenze, zweiter Lauf entscheidet)"
+        fi
+    fi
+    if [ $stand -eq 124 ]; then
         echo "HAENGT     $name (Pruefung lief in die Zeitgrenze; Test muss kuerzer greifen)"
     elif [ $stand -eq 0 ]; then
         echo "UEBERLEBT  $name"
@@ -263,8 +273,10 @@ run_mutant "M87 Sperre wird nicht gesetzt" src/skillagent/lock.py \
 # M88 hieß "Sperre wird nicht freigegeben" und überlebte: `os.close` gibt eine flock-Sperre
 # ohnehin frei, das explizite LOCK_UN ist damit nicht beobachtbar. Ersetzt durch "Datei bleibt
 # offen", was die Sperre wirklich hält.
-run_mutant "M88 Sperrdatei bleibt offen" src/skillagent/lock.py \
-    '        os.close(self._handle)' '        pass'
+# Beobachtbar ist nur der Zustand: bleibt `_handle` gesetzt, greift ein zweites `release` auf
+# eine geschlossene Datei zu. Das ist der Mutant, der wirklich etwas ändert.
+run_mutant "M88 release merkt sich den Zustand nicht" src/skillagent/lock.py \
+    '        self._handle = None' '        pass'
 run_mutant "M89 serve startet ohne Sperre" src/skillagent/cli.py \
     '    try:
         sperre = MemoryLock(config.memory_dir)

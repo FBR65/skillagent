@@ -347,7 +347,7 @@ def load_config(
         erlaubt = ", ".join(sorted(VALID_KEYS))
         raise ConfigError(f"Unbekannte Angabe: {sorted(unknown_cli)}. Erlaubt: {erlaubt}")
 
-    layers.extend([layer_env, layer_toml, layer_cli])
+    layers.extend([layer_toml, layer_env, layer_cli])
     merged: dict[str, Any] = {}
     for layer in layers:
         for key, value in layer.items():
