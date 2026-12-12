@@ -1,2 +1,0 @@
-# Kleinstes Image für die Sandbox: Python, sonst nichts.
-FROM docker.io/library/python:3.12-slim
