@@ -1,6 +1,7 @@
 # Agent 3 — Researcher: prüft die Lösung gegen die Notizsammlung, nur lesend.
+# Gemeinsamer Skill-Korpus des Projekts: ./skills
 profile = "cloud"
-skills_dir = "./examples/agents/researcher/skills"
+skills_dir = "./skills"
 notes_dir = "./examples/agents/researcher/notes"
 memory_dir = "~/.local/share/skillagent-researcher"
 max_turns = 8

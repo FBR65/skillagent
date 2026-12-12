@@ -338,3 +338,12 @@ def test_skill_tools_are_read_only_and_load_once(tmp_path: Path) -> None:
     fehlt = reg.dispatch("skill_load", '{"name": "gibtsnicht"}')
     assert fehlt.is_error is True
     assert "api-design-rest" in fehlt.text
+
+
+def test_r115_hint_does_not_deny_the_sandbox(tmp_path: Path) -> None:
+    """Der Hinweis darf nicht behaupten, es würden keine Programme gestartet (N6, R115)."""
+    from skillagent.skills import SCRIPTS_HINWEIS
+
+    assert "startet keine Programme" not in SCRIPTS_HINWEIS
+    assert "run_skill_script" in SCRIPTS_HINWEIS
+    assert "run.enabled" in SCRIPTS_HINWEIS

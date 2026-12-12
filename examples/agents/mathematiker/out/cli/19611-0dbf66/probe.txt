@@ -1,0 +1,6 @@
+Zahl: 36
+Zehnerstelle: 3
+Einerstelle: 6
+Doppeltes der Zehnerstelle: 6
+Bedingung Zehner = 3: erfuellt
+Bedingung Einer = 2 x Zehner: erfuellt

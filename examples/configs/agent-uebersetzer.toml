@@ -1,6 +1,7 @@
 # Agent 1 — Übersetzer: Französisch nach Deutsch, keine Lösung, keine Deutung.
+# Gemeinsamer Skill-Korpus des Projekts: ./skills
 profile = "cloud"
-skills_dir = "./examples/agents/uebersetzer/skills"
+skills_dir = "./skills"
 notes_dir = "./examples/agents/uebersetzer/notes"
 memory_dir = "~/.local/share/skillagent-uebersetzer"
 max_turns = 6

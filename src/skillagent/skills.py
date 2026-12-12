@@ -97,9 +97,14 @@ def _sections(body: str) -> dict[str, str]:
 
 
 SCRIPTS_HINWEIS = (
-    "Dieser Skill enthält Programme unter scripts/; dieser Agent startet keine Programme (N3)."
+    "Dieser Skill enthält Programme unter scripts/. Starten nur über run_skill_script, und nur "
+    "wenn die Sandbox freigeschaltet ist (run.enabled); dann im Container ohne Netz (R115, R118)."
 )
-"""Hinweis in `skill_load`, wenn ein Skill ausführbare Dateien mitbringt (R115)."""
+"""Hinweis in `skill_load`, wenn ein Skill ausführbare Dateien mitbringt (R115, R117).
+
+Frühere Fassung behauptete, der Agent starte keine Programme. Seit ST9 ist das falsch, sobald
+`run.enabled` gilt — der Hinweis darf dem Werkzeug nicht widersprechen (N6).
+"""
 
 NAME_RULES = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 """Agent Skills: nur `a-z0-9-`, kein `-` am Rand, kein `--` (R113)."""

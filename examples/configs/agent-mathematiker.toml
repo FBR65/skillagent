@@ -1,6 +1,7 @@
 # Agent 2 — Mathematiker: löst das Rätsel, rechnet die Probe im Container ohne Netz.
+# Gemeinsamer Skill-Korpus des Projekts: ./skills
 profile = "cloud"
-skills_dir = "./examples/agents/mathematiker/skills"
+skills_dir = "./skills"
 notes_dir = "./examples/agents/mathematiker/notes"
 memory_dir = "~/.local/share/skillagent-mathematiker"
 max_turns = 10

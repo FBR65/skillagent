@@ -180,6 +180,7 @@ def test_r114_strict_reader_keeps_triggers(tmp_path: Path) -> None:
 
 
 def test_r115_load_names_the_missing_execution_path(tmp_path: Path) -> None:
+    """`skill_load` nennt den Weg zum Starten, nicht eine Behauptung, es gebe keinen (R115)."""
     _schreibe(
         tmp_path, "mit-skript", TOLERANT.replace("pdf-processing", "mit-skript"), scripts=True
     )
@@ -187,7 +188,8 @@ def test_r115_load_names_the_missing_execution_path(tmp_path: Path) -> None:
     lib.load()
     text = lib.load_text("mit-skript")
     assert "scripts/" in text
-    assert "startet keine Programme" in text
+    assert "run_skill_script" in text
+    assert "run.enabled" in text
 
 
 def test_r115_no_sentence_without_scripts(tmp_path: Path) -> None:
