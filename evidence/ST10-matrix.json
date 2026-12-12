@@ -1,0 +1,62 @@
+[
+  {
+    "server": "mcp-server-time",
+    "transport": "stdio",
+    "auth": "none",
+    "version": "2026-07-28",
+    "capabilities": [
+      "prompts",
+      "resources",
+      "tools"
+    ],
+    "tools": 3,
+    "call": "ok",
+    "beispiel": "{ \"timezone\": \"Europe/Berlin\", \"datetime\": \"2026-12-12T16:17:08+01:00\", \"day_of_"
+  },
+  {
+    "server": "context7-stdio",
+    "transport": "stdio",
+    "auth": "none",
+    "version": "2026-07-28",
+    "capabilities": [
+      "extensions",
+      "prompts",
+      "resources",
+      "tools"
+    ],
+    "tools": 2,
+    "call": "ok",
+    "beispiel": "Available Libraries: - Title: FastAPI - Context7-compatible library ID: /website"
+  },
+  {
+    "server": "context7-http",
+    "transport": "http",
+    "auth": "none",
+    "version": "2026-07-28",
+    "capabilities": [
+      "extensions",
+      "prompts",
+      "resources",
+      "tools"
+    ],
+    "tools": 2,
+    "call": "ok",
+    "beispiel": "Available Libraries: - Title: FastAPI - Context7-compatible library ID: /website"
+  },
+  {
+    "server": "deepwiki-http",
+    "transport": "http",
+    "auth": "none",
+    "version": "2026-07-28",
+    "capabilities": [
+      "extensions",
+      "logging",
+      "prompts",
+      "resources",
+      "tools"
+    ],
+    "tools": 3,
+    "call": "ok",
+    "beispiel": "Available pages for modelcontextprotocol/servers: - 1 Introduction to Model Cont"
+  }
+]

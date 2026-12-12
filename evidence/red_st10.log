@@ -1,0 +1,489 @@
+FFFFFFFFFFFFFFFF                                                         [100%]
+=================================== FAILURES ===================================
+_____________________ test_r132_matrix_lists_four_servers ______________________
+
+    def test_r132_matrix_lists_four_servers() -> None:
+        """Die Matrix kennt vier Pflichtserver: zwei stdio, zwei HTTP (R132)."""
+>       from scripts.mcp_matrix import SERVER
+E       ModuleNotFoundError: No module named 'scripts.mcp_matrix'
+
+tests/test_mcp_conformance.py:278: ModuleNotFoundError
+______________ test_r130_older_revision_is_accepted_and_recorded _______________
+
+    def test_r130_older_revision_is_accepted_and_recorded() -> None:
+        """Eine Gegenantwort mit älterer Revision wird angenommen und gemerkt (R130)."""
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            return _antwort({"supportedVersions": ["2025-11-25", "2026-07-28"], "capabilities": {}})
+    
+>       client = _client(handler)
+                 ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:220: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r130_older_revision_is_accepted_and_recorded.<locals>.handler at 0x72cfb9129120>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+_________________ test_r127_sse_transport_opens_a_stream_first _________________
+
+    def test_r127_sse_transport_opens_a_stream_first() -> None:
+        """Der alte SSE-Weg liest den Endpunkt aus dem `endpoint`-Ereignis (R127)."""
+        gesehen: list[str] = []
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            gesehen.append(f"{request.method} {request.url.path}")
+            if request.method == "GET":
+                return httpx.Response(
+                    200,
+                    headers={"content-type": "text/event-stream"},
+                    text="event: endpoint\ndata: /messages?sessionId=abc\n\n",
+                )
+            return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {}})
+    
+>       client = _client(handler, url="https://server.test/sse", transport="sse")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r127_sse_transport_opens_a_stream_first.<locals>.handler at 0x72cfb91294e0>
+kwargs = {'url': 'https://server.test/sse', 'transport': 'sse'}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+_______________________ test_r127_transport_is_explicit ________________________
+
+    def test_r127_transport_is_explicit() -> None:
+        """Ohne `transport` gilt http; `sse` und `stdio` sind eigene Wege (R127)."""
+>       assert McpServerConfig(name="a", url="https://x.test/mcp").transport == "http"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'McpServerConfig' object has no attribute 'transport'
+
+tests/test_mcp_conformance.py:46: AttributeError
+___________________ test_r131_session_id_is_kept_and_resent ____________________
+
+    def test_r131_session_id_is_kept_and_resent() -> None:
+        """`Mcp-Session-Id` aus der Antwort geht bei jedem weiteren Aufruf mit (R131)."""
+        gesehen: list[str | None] = []
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            gesehen.append(request.headers.get("mcp-session-id"))
+            if "session" not in (request.headers.get("mcp-session-id") or ""):
+                return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}, session="s1")
+            return _antwort({"tools": []})
+    
+>       client = _client(handler)
+                 ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:248: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r131_session_id_is_kept_and_resent.<locals>.handler at 0x72cfb8fc7740>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+______________________ test_r128_static_headers_are_sent _______________________
+
+    def test_r128_static_headers_are_sent() -> None:
+        """`headers` gehen mit, Werte dürfen aus `${VAR}` kommen (R128)."""
+        gesehen: dict[str, str] = {}
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            gesehen.update(dict(request.headers))
+            return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {}})
+    
+>       client = _client(handler, auth="headers", headers={"X-Api-Key": "${TEST_KEY}"}, env={"TEST_KEY": "geheim"})
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:88: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r128_static_headers_are_sent.<locals>.handler at 0x72cfb9129580>
+kwargs = {'auth': 'headers', 'headers': {'X-Api-Key': '${TEST_KEY}'}, 'env': {'TEST_KEY': 'geheim'}}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+_____________________ test_r128_401_mentions_the_challenge _____________________
+
+    def test_r128_401_mentions_the_challenge() -> None:
+        """Ein 401 nennt den Anmeldeweg aus `WWW-Authenticate` (R128)."""
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                401,
+                headers={"WWW-Authenticate": 'Bearer resource_metadata="https://s.test/.well-known/x"'},
+                text="unauthorized",
+            )
+    
+>       client = _client(handler)
+                 ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:123: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r128_401_mentions_the_challenge.<locals>.handler at 0x72cfb91298a0>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+___________________ test_r128_oauth_without_browser_is_named ___________________
+
+    def test_r128_oauth_without_browser_is_named() -> None:
+        """Dynamische Registrierung ohne Browser endet mit einem benannten Grund (R128)."""
+>       client = _client(lambda r: _antwort({}), auth="oauth")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r128_oauth_without_browser_is_named.<locals>.<lambda> at 0x72cfb9129120>
+kwargs = {'auth': 'oauth'}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+________________ test_r128_oauth_static_uses_given_credentials _________________
+
+    def test_r128_oauth_static_uses_given_credentials() -> None:
+        """`auth = oauth-static` holt ein Token mit vorregistrierten Daten (R128)."""
+        aufrufe: list[str] = []
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            aufrufe.append(str(request.url))
+            if "token" in str(request.url):
+                return httpx.Response(200, json={"access_token": "at", "token_type": "Bearer"})
+            return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {}})
+    
+>       client = _client(
+            handler,
+            auth="oauth-static",
+            oauth={
+                "token_url": "https://auth.test/token",
+                "client_id": "id",
+                "client_secret": "secret",
+            },
+        )
+
+tests/test_mcp_conformance.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r128_oauth_static_uses_given_credentials.<locals>.handler at 0x72cfb9129e40>
+kwargs = {'auth': 'oauth-static', 'oauth': {'token_url': 'https://auth.test/token', 'client_id': 'id', 'client_secret': 'secret'}}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+_________________ test_r130_only_unknown_revision_is_an_error __________________
+
+    def test_r130_only_unknown_revision_is_an_error() -> None:
+        """Passt keine Revision, endet der Aufruf mit den gemeldeten Werten (R130)."""
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            return _antwort({"supportedVersions": ["1999-01-01"], "capabilities": {}})
+    
+        with pytest.raises(McpError, match="1999-01-01"):
+>           _client(handler).discover()
+            ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:232: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r130_only_unknown_revision_is_an_error.<locals>.handler at 0x72cfb912a020>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+______________________ test_r128_bearer_from_environment _______________________
+
+    def test_r128_bearer_from_environment() -> None:
+        """`auth = bearer` setzt den Authorization-Kopf aus der Umgebung (R128)."""
+        gesehen: dict[str, str] = {}
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            gesehen.update(dict(request.headers))
+            return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {}})
+    
+>       client = _client(handler, auth="bearer", token_env="TEST_TOKEN", env={"TEST_TOKEN": "tok"})
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r128_bearer_from_environment.<locals>.handler at 0x72cfb912a3e0>
+kwargs = {'auth': 'bearer', 'token_env': 'TEST_TOKEN', 'env': {'TEST_TOKEN': 'tok'}}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+_______________________ test_r129_resources_and_prompts ________________________
+
+    def test_r129_resources_and_prompts() -> None:
+        """`resources/list`, `resources/read`, `prompts/list`, `prompts/get` (R129)."""
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            rumpf = json.loads(request.content)
+            methode = rumpf["method"]
+            if methode == "server/discover":
+                return _antwort(
+                    {
+                        "supportedVersions": ["2026-07-28"],
+                        "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
+                    }
+                )
+            if methode == "resources/list":
+                return _antwort({"resources": [{"uri": "file:///a", "name": "a"}]})
+            if methode == "resources/read":
+                return _antwort({"contents": [{"uri": "file:///a", "text": "inhalt"}]})
+            if methode == "prompts/list":
+                return _antwort({"prompts": [{"name": "p"}]})
+            if methode == "prompts/get":
+                return _antwort({"messages": [{"role": "user", "content": {"type": "text", "text": "hi"}}]})
+            return _antwort({})
+    
+>       client = _client(handler)
+                 ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:203: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r129_resources_and_prompts.<locals>.handler at 0x72cfb912a5c0>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+____________________ test_r127_unknown_transport_is_refused ____________________
+
+    def test_r127_unknown_transport_is_refused() -> None:
+        """Ein unbekannter Transport ist ein Konfigurationsfehler, kein stiller Standard."""
+        with pytest.raises(McpError, match="Transport"):
+>           McpClient(McpServerConfig(name="a", url="https://x.test/mcp", transport="carrier-pigeon"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:54: TypeError
+______________ test_r129_capabilities_are_detected_and_not_called ______________
+
+    def test_r129_capabilities_are_detected_and_not_called() -> None:
+        """Was der Server nicht anbietet, wird nicht aufgerufen (R129)."""
+        methoden: list[str] = []
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            rumpf = json.loads(request.content)
+            methoden.append(rumpf["method"])
+            if rumpf["method"] == "server/discover":
+                return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}})
+            return _antwort({"tools": []})
+    
+>       client = _client(handler)
+                 ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:172: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r129_capabilities_are_detected_and_not_called.<locals>.handler at 0x72cfb912aac0>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+______________________ test_r131_404_rebuilds_the_session ______________________
+
+    def test_r131_404_rebuilds_the_session() -> None:
+        """Ein 404 gilt als verlorene Sitzung; der Client baut neu auf (R131)."""
+        stand = {"n": 0, "neu": 0}
+    
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.headers.get("mcp-session-id") and stand["n"] > 0:
+                return httpx.Response(404, text="session gone")
+            stand["n"] += 1
+            if stand["n"] == 2:
+                stand["neu"] += 1
+            return _antwort({"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}, session="s1")
+    
+>       client = _client(handler)
+                 ^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:267: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r131_404_rebuilds_the_session.<locals>.handler at 0x72cfb912af20>
+kwargs = {}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+_____________ test_r128_missing_token_is_reported_without_leaking ______________
+
+    def test_r128_missing_token_is_reported_without_leaking() -> None:
+        """Fehlt der Schlüssel, endet der Aufruf mit Grund und ohne Geheimnis (R128, R133)."""
+>       client = _client(lambda r: _antwort({}), auth="bearer", token_env="FEHLT", env={})
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_mcp_conformance.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+handler = <function test_r128_missing_token_is_reported_without_leaking.<locals>.<lambda> at 0x72cfb912b1a0>
+kwargs = {'auth': 'bearer', 'token_env': 'FEHLT', 'env': {}}
+
+    def _client(handler: Any, **kwargs: Any) -> McpClient:
+        """Ein Client gegen einen gestellten HTTP-Server."""
+        basis: dict[str, Any] = {
+            "name": "test",
+            "url": "https://server.test/mcp",
+            "transport": "http",
+        }
+        basis.update(kwargs)
+>       return McpClient(McpServerConfig(**basis), transport=_transport(handler))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: McpServerConfig.__init__() got an unexpected keyword argument 'transport'
+
+tests/test_mcp_conformance.py:28: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_mcp_conformance.py::test_r132_matrix_lists_four_servers - M...
+FAILED tests/test_mcp_conformance.py::test_r130_older_revision_is_accepted_and_recorded
+FAILED tests/test_mcp_conformance.py::test_r127_sse_transport_opens_a_stream_first
+FAILED tests/test_mcp_conformance.py::test_r127_transport_is_explicit - Attri...
+FAILED tests/test_mcp_conformance.py::test_r131_session_id_is_kept_and_resent
+FAILED tests/test_mcp_conformance.py::test_r128_static_headers_are_sent - Typ...
+FAILED tests/test_mcp_conformance.py::test_r128_401_mentions_the_challenge - ...
+FAILED tests/test_mcp_conformance.py::test_r128_oauth_without_browser_is_named
+FAILED tests/test_mcp_conformance.py::test_r128_oauth_static_uses_given_credentials
+FAILED tests/test_mcp_conformance.py::test_r130_only_unknown_revision_is_an_error
+FAILED tests/test_mcp_conformance.py::test_r128_bearer_from_environment - Typ...
+FAILED tests/test_mcp_conformance.py::test_r129_resources_and_prompts - TypeE...
+FAILED tests/test_mcp_conformance.py::test_r127_unknown_transport_is_refused
+FAILED tests/test_mcp_conformance.py::test_r129_capabilities_are_detected_and_not_called
+FAILED tests/test_mcp_conformance.py::test_r131_404_rebuilds_the_session - Ty...
+FAILED tests/test_mcp_conformance.py::test_r128_missing_token_is_reported_without_leaking
+16 failed in 0.31s

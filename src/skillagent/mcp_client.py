@@ -18,6 +18,8 @@ from skillagent.config import ConfigError
 from skillagent.tools import Tool
 
 PROTOCOL_VERSION = "2026-07-28"
+# Revisionen, mit denen dieser Client spricht (R130).
+KNOWN_VERSIONS = ("2026-07-28", "2025-11-25")
 CLIENT_CAPABILITIES: dict[str, Any] = {
     "io.modelcontextprotocol/tasks": {},
 }
@@ -31,7 +33,7 @@ class McpError(Exception):
 
 @dataclass
 class McpServerConfig:
-    """One configured MCP server."""
+    """One configured MCP server (R04, R127, R128)."""
 
     name: str
     url: str | None = None
@@ -39,19 +41,48 @@ class McpServerConfig:
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
     timeout: float = 30.0
+    transport: str = ""
+    auth: str = "none"
+    headers: dict[str, str] = field(default_factory=dict)
+    token_env: str = ""
+    oauth: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Leitet den Transport ab, wenn keiner gesetzt ist (R127)."""
+        if not self.transport:
+            self.transport = "http" if self.url else "stdio"
 
 
 class McpClient:
     """One connection to one MCP server."""
 
-    def __init__(self, config: McpServerConfig) -> None:
-        """Keep the server configuration; nothing is sent yet."""
+    def __init__(
+        self,
+        config: McpServerConfig,
+        *,
+        transport: Any | None = None,
+        tokens: Any | None = None,
+    ) -> None:
+        """Keep the server configuration; nothing is sent yet (R127, R128)."""
+        if config.transport not in {"stdio", "http", "sse"}:
+            raise McpError(
+                f"MCP-Server {config.name!r}: unbekannter Transport {config.transport!r}. "
+                f"Erlaubt: stdio, http, sse."
+            )
         self.config = config
         self._id = 0
         self._http: httpx.Client | None = None
         self._proc: subprocess.Popen[str] | None = None
         self._stdio_tools: list[dict[str, Any]] = []
         self._tools: list[dict[str, Any]] = []
+        self._transport = transport
+        if transport is not None:
+            self._http = httpx.Client(transport=transport, timeout=config.timeout)
+        self._tokens = tokens
+        self._session: str | None = None
+        self._endpoint: str | None = None
+        self._caps: dict[str, Any] = {}
+        self.negotiated_version: str = ""
 
     # ------------------------------------------------------------------ transport
 
@@ -73,7 +104,7 @@ class McpClient:
         """Send one request and return `result` (R38, R39)."""
         method = str(envelope["method"])
         try:
-            if self.config.url is not None:
+            if self.config.transport in {"http", "sse"}:
                 result = self._send_http(envelope, method=method, name=name)
             else:
                 result = self._send_stdio(envelope)
@@ -90,14 +121,35 @@ class McpClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
-            "MCP-Protocol-Version": PROTOCOL_VERSION,
+            "MCP-Protocol-Version": self.negotiated_version or PROTOCOL_VERSION,
             "Mcp-Method": method,
         }
         if name is not None:
             headers["Mcp-Name"] = name
+        if self._session:
+            headers["Mcp-Session-Id"] = self._session
+        headers.update(self._auth_headers())
+        ziel = self._ziel()
         response = self._http.post(
-            str(self.config.url), json=envelope, headers=headers, timeout=self.config.timeout
+            ziel, json=envelope, headers=headers, timeout=self.config.timeout
         )
+        if response.status_code == 404 and self._session:
+            # Verlorene Sitzung: neu aufbauen und einmal wiederholen (R131).
+            self._session = None
+            self._initialize_once()
+            headers.pop("Mcp-Session-Id", None)
+            response = self._http.post(
+                ziel, json=envelope, headers=headers, timeout=self.config.timeout
+            )
+        if response.status_code == 401:
+            raise McpError(
+                f"MCP-Server {self.config.name!r}: HTTP 401. "
+                f"Anmeldeweg laut Server: {_challenge(response)}. "
+                f"Konfiguriert ist {self.config.auth!r}."
+            )
+        gesetzt = response.headers.get("Mcp-Session-Id")
+        if gesetzt:
+            self._session = gesetzt
         if response.status_code == 400:
             raise McpError(
                 f"MCP-Server {self.config.name!r} hat die Anfrage abgelehnt (HTTP 400): "
@@ -110,6 +162,60 @@ class McpClient:
             )
         payload = _decode(response)
         return _result(payload, self.config.name)
+
+    def _auth_headers(self) -> dict[str, str]:
+        """Kopfzeilen der eingestellten Anmeldeart (R128, R133)."""
+        from skillagent.mcp_auth import AuthError, auth_headers
+
+        try:
+            return auth_headers(
+                name=self.config.name,
+                auth=self.config.auth,
+                headers=dict(self.config.headers),
+                env=dict(self.config.env),
+                token_env=self.config.token_env,
+                oauth=dict(self.config.oauth),
+                store=self._tokens,
+                http=self._http,
+            )
+        except AuthError as exc:
+            raise McpError(str(exc)) from exc
+
+    def _ziel(self) -> str:
+        """Die URL, an die POST geht: eigener Endpunkt oder der Server selbst (R127)."""
+        if self._endpoint:
+            return self._endpoint
+        return str(self.config.url)
+
+    def _ensure_sse_endpoint(self) -> None:
+        """Beim alten SSE-Weg zuerst den POST-Endpunkt aus dem Strom lesen (R127)."""
+        if self.config.transport != "sse" or self._endpoint or self._http is None:
+            return
+        with self._http.stream(
+            "GET",
+            str(self.config.url),
+            headers={"Accept": "text/event-stream", **self._auth_headers()},
+            timeout=self.config.timeout,
+        ) as strom:
+            for zeile in strom.iter_lines():
+                if zeile.startswith("data:"):
+                    kandidat = zeile[len("data:") :].strip()
+                    if kandidat.startswith("/"):
+                        basis = httpx.URL(str(self.config.url))
+                        self._endpoint = str(basis.copy_with(path=kandidat.split("?")[0]))
+                        if "?" in kandidat:
+                            self._endpoint += "?" + kandidat.split("?", 1)[1]
+                    else:
+                        self._endpoint = kandidat
+                    return
+
+    def _initialize_once(self) -> None:
+        """Sendet `server/discover` ohne Sitzung, um eine neue zu bekommen (R131)."""
+        antwort = self._send(self._envelope("server/discover"))
+        self._caps = dict(antwort.get("capabilities") or {})
+        self.negotiated_version = _waehle_version(
+            [str(v) for v in antwort.get("supportedVersions", [])]
+        )
 
     def _send_stdio(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """Write one line to the child process and read one line back."""
@@ -139,16 +245,70 @@ class McpClient:
     # ------------------------------------------------------------------ protocol
 
     def discover(self) -> dict[str, Any]:
-        """Send `server/discover` and check the protocol revision (R35)."""
+        """Send `server/discover`, take the revision the server offers (R35, R130)."""
+        if self.config.transport == "sse":
+            self._ensure_sse_endpoint()
         result = self._send(self._envelope("server/discover"))
         versionen = [str(v) for v in result.get("supportedVersions", [])]
-        if PROTOCOL_VERSION not in versionen:
-            gefunden = ", ".join(versionen) or "keine Angabe"
+        bekannt = [v for v in versionen if v in KNOWN_VERSIONS]
+        if not bekannt and versionen:
+            gefunden = ", ".join(versionen)
             raise McpError(
-                f"MCP-Server {self.config.name!r} spricht die Revision {PROTOCOL_VERSION} "
-                f"nicht (gemeldet: {gefunden}). Der Client spricht nur diese Revision."
+                f"MCP-Server {self.config.name!r} spricht keine Revision, die dieser Client "
+                f"kennt (gemeldet: {gefunden}; bekannt: {', '.join(KNOWN_VERSIONS)})."
             )
+        self.negotiated_version = (
+            PROTOCOL_VERSION
+            if PROTOCOL_VERSION in bekannt
+            else (bekannt[0] if bekannt else PROTOCOL_VERSION)
+        )
+        self._caps = dict(result.get("capabilities") or {})
         return result
+
+    def capabilities(self) -> dict[str, Any]:
+        """Was der Server anbietet, aus `server/discover` (R129)."""
+        return dict(self._caps)
+
+    def _braucht(self, faehigkeit: str) -> None:
+        """Lehnt einen Aufruf ab, den der Server nicht anbietet (R129)."""
+        if faehigkeit not in self._caps:
+            geboten = ", ".join(sorted(self._caps)) or "keine"
+            raise McpError(
+                f"MCP-Server {self.config.name!r} bietet {faehigkeit!r} nicht an "
+                f"(angeboten: {geboten}). Der Aufruf unterbleibt."
+            )
+
+    def list_resources(self) -> list[dict[str, Any]]:
+        """`resources/list`, nur wenn angeboten (R129)."""
+        self._braucht("resources")
+        result = self._send(self._envelope("resources/list"))
+        return [dict(e) for e in result.get("resources", [])]
+
+    def read_resource(self, uri: str) -> str:
+        """`resources/read` und der Text der Antwort (R129)."""
+        self._braucht("resources")
+        result = self._send(self._envelope("resources/read", {"uri": uri}))
+        teile = []
+        for inhalt in result.get("contents", []):
+            teile.append(str(inhalt.get("text") or inhalt.get("blob") or ""))
+        return "\n".join(t for t in teile if t)
+
+    def list_prompts(self) -> list[dict[str, Any]]:
+        """`prompts/list`, nur wenn angeboten (R129)."""
+        self._braucht("prompts")
+        result = self._send(self._envelope("prompts/list"))
+        return [dict(e) for e in result.get("prompts", [])]
+
+    def get_prompt(self, name: str, arguments: dict[str, Any]) -> str:
+        """`prompts/get` und der Text der Nachrichten (R129)."""
+        self._braucht("prompts")
+        result = self._send(self._envelope("prompts/get", {"name": name, "arguments": arguments}))
+        zeilen = []
+        for nachricht in result.get("messages", []):
+            inhalt = nachricht.get("content") or {}
+            if isinstance(inhalt, dict):
+                zeilen.append(str(inhalt.get("text") or ""))
+        return "\n".join(z for z in zeilen if z)
 
     def list_tools(self) -> list[dict[str, Any]]:
         """Send `tools/list` (R36)."""
@@ -337,3 +497,17 @@ def servers_from_config(configs: list[dict[str, Any]]) -> list[McpServerConfig]:
             )
         )
     return gebaut
+
+
+def _challenge(response: httpx.Response) -> str:
+    """Der Anmeldeweg aus `WWW-Authenticate`, kurz und ohne Geheimnis (R128)."""
+    wert = response.headers.get("www-authenticate", "")
+    return " ".join(wert.split())[:120] or "keine Angabe"
+
+
+def _waehle_version(versionen: list[str]) -> str:
+    """Nimmt die eigene Revision, sonst die erste bekannte (R130)."""
+    if PROTOCOL_VERSION in versionen:
+        return PROTOCOL_VERSION
+    bekannt = [v for v in versionen if v in KNOWN_VERSIONS]
+    return bekannt[0] if bekannt else PROTOCOL_VERSION

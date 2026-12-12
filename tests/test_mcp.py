@@ -54,13 +54,23 @@ def test_r35_discover_sends_the_required_headers() -> None:
 
 
 def test_r35_server_without_the_revision_is_refused() -> None:
+    """Seit R130 gilt: eine bekannte ältere Revision wird angenommen und gemerkt."""
     with FakeMcpServer(version="2025-11-25") as server:
+        client = McpClient(McpServerConfig(name="alt", url=server.url))
+        client.discover()
+        assert client.negotiated_version == "2025-11-25"
+        client.close()
+
+
+def test_r35_unknown_revision_is_refused() -> None:
+    """Eine Revision, die der Client nicht kennt, endet mit den gemeldeten Werten (R130)."""
+    with FakeMcpServer(version="1999-01-01") as server:
         client = McpClient(McpServerConfig(name="alt", url=server.url))
         with pytest.raises(McpError) as err:
             client.discover()
         client.close()
     text = str(err.value)
-    assert "2025-11-25" in text
+    assert "1999-01-01" in text
     assert PROTOCOL_VERSION in text
 
 

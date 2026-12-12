@@ -232,3 +232,27 @@ run_mutant "M74 Protokoll wird nicht geschrieben" src/skillagent/sandbox.py \
     '        if self._logger is None:' '        if True:'
 run_mutant "M75 Werkzeug nur bei fehlender Freigabe" src/skillagent/cli.py \
     '    if config.run_enabled and config.run_image:' '    if False:'
+run_mutant "M76 Transportpruefung aus" src/skillagent/mcp_client.py \
+    '        if config.transport not in {"stdio", "http", "sse"}:' '        if False:'
+run_mutant "M77 Anmeldekopf fehlt" src/skillagent/mcp_client.py \
+    '        headers.update(self._auth_headers())' '        pass'
+run_mutant "M78 Sitzung wird nicht gesendet" src/skillagent/mcp_client.py \
+    '        if self._session:
+            headers["Mcp-Session-Id"] = self._session' '        if False:
+            headers["Mcp-Session-Id"] = self._session'
+run_mutant "M79 404 baut keine Sitzung neu" src/skillagent/mcp_client.py \
+    '        if response.status_code == 404 and self._session:' '        if False:'
+run_mutant "M80 Faehigkeiten werden nicht geprueft" src/skillagent/mcp_client.py \
+    '        if faehigkeit not in self._caps:' '        if False:'
+run_mutant "M81 unbekannte Revision wird angenommen" src/skillagent/mcp_client.py \
+    '        if not bekannt and versionen:' '        if False:'
+run_mutant "M82 SSE-Endpunkt wird nicht gelesen" src/skillagent/mcp_client.py \
+    '        if self.config.transport != "sse" or self._endpoint or self._http is None:' '        if True:'
+run_mutant "M83 Bearer ohne Schluesselpruefung" src/skillagent/mcp_auth.py \
+    '    if not token:' '    if False:'
+run_mutant "M84 OAuth-Geheimnis im Klartext geprueft" src/skillagent/mcp_auth.py \
+    '    secret = _aus_umgebung(settings.client_secret, umgebung)' '    secret = settings.client_secret or "leer"'
+run_mutant "M85 Tokenablauf ignoriert" src/skillagent/mcp_auth.py \
+    '        if gueltig_bis and gueltig_bis < time.time():' '        if False:'
+run_mutant "M86 Matrix ohne echten Aufruf" scripts/mcp_matrix.py \
+    '            text = client.call_tool(server.tool, dict(server.arguments))' '            text = "ok"'

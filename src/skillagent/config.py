@@ -219,6 +219,17 @@ def _validate_mcp(entry: Any) -> dict[str, Any]:
         )
     if hat_url and not str(entry["url"]).startswith(("http://", "https://")):
         raise ConfigError(f"MCP-Server {name!r}: 'url' muss mit http:// oder https:// beginnen")
+    transport = str(entry.get("transport") or ("http" if hat_url else "stdio"))
+    if transport not in {"stdio", "http", "sse"}:
+        raise ConfigError(
+            f"MCP-Server {name!r}: unbekannter Transport {transport!r}. Erlaubt: stdio, http, sse"
+        )
+    anmeldung = str(entry.get("auth") or "none")
+    if anmeldung not in {"none", "headers", "bearer", "oauth", "oauth-static"}:
+        raise ConfigError(
+            f"MCP-Server {name!r}: unbekannte Anmeldeart {anmeldung!r}. "
+            f"Erlaubt: none, headers, bearer, oauth, oauth-static"
+        )
     return {
         "name": name,
         "url": str(entry.get("url")) if hat_url else None,
@@ -226,6 +237,11 @@ def _validate_mcp(entry: Any) -> dict[str, Any]:
         "args": [str(a) for a in entry.get("args", [])],
         "env": {str(k): str(v) for k, v in (entry.get("env") or {}).items()},
         "timeout": float(entry.get("timeout", 30.0)),
+        "transport": transport,
+        "auth": anmeldung,
+        "headers": {str(k): str(v) for k, v in (entry.get("headers") or {}).items()},
+        "token_env": str(entry.get("token_env") or ""),
+        "oauth": dict(entry.get("oauth") or {}),
     }
 
 
