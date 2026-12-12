@@ -39,6 +39,7 @@ class SandboxPolicy:
     image: str = ""
     programs: tuple[str, ...] = ("python3", "node", "bash", "sh")
     timeout_s: float = 120.0
+    queue_deadline_s: float = 30.0
     budget_s: float = 1800.0
     max_output_bytes: int = 65536
     max_parallel: int = 2
@@ -200,7 +201,7 @@ class Sandbox:
                 stop_reason="budget",
                 text="Das Zeitbudget dieser Sitzung ist aufgebraucht; es wurde nichts gestartet.",
             )
-        if not self._slots.acquire(timeout=self.policy.timeout_s):
+        if not self._slots.acquire(timeout=self.policy.queue_deadline_s):
             return RunResult(
                 run_id=run_id,
                 exit_code=-1,

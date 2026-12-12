@@ -83,14 +83,16 @@ def test_r24_new_page_needs_a_link_to_an_existing_page(tmp_path: Path) -> None:
 
 
 def test_r25_index_is_cut_at_a_complete_line(tmp_path: Path) -> None:
+    """Gekürzt wird an einer ganzen Zeile; der Rest wird mit einem Hinweis angekündigt (R25)."""
     wiki = Wiki(tmp_path / "wiki", index_budget=30)
     wiki.write("a", "erste", links=[])
     wiki.write("b", "zweite", links=["a"])
     text = wiki.index_text()
-    assert len(text) <= 30
-    assert text.endswith("\n") or "\n" not in text
+    inhalt = [z for z in text.splitlines() if not z.startswith("… Index gekürzt")]
+    assert len("\n".join(inhalt)) <= 30
     assert "[[b]]" not in text
     assert "[[a]]" in text
+    assert "Index gekürzt" in text
 
 
 def test_r26_search_is_casefold_and_reports_line(tmp_path: Path) -> None:

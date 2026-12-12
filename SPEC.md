@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 30 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 31 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) mit `evidence/ST8.md`, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`. **ST9 und ST10 sind ebenfalls gebaut, belegt und gepusht:** Sandbox-Ausführung mit `evidence/ST9.md` (Echtlauf im Container, 75 von 75 Mutanten, 411 Tests) und MCP-Konformität mit `evidence/ST10.md` (Matrix gegen vier echte Server, 86 von 86 Mutanten, 445 Tests). Offen ist allein die Abnahme durch Frank.
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 30 (Review-Befunde zu Revision 29: Statusdrift behoben, Freigaben E18 belegt, §14, Blaupause, R143-Ordnung)
+Revision: 31 (Review-Befunde zu Revision 30: SDK-Strom, A2A-Frist, Freigabemodus, Prozesssperre, Index-Hinweis, Warteschlangenfrist, Übernahmefreigabe)
 
 ## 1. Problem, Nutzen und Ziele
 
@@ -317,6 +317,7 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `run.enabled` | — | `false` | schaltet `run_skill_script` frei; ohne Image bleibt es aus (R125) |
 | `run.programs` | — | `python3, node, bash, sh` | Erlaubnisliste der Interpreter (R118) |
 | `run.timeout_s` | — | `120` | Zeitgrenze je Lauf (R121) |
+| `run.queue_deadline_s` | — | `30` | Frist in der Warteschlange der Sandbox (R143) |
 | `run.max_parallel` | — | `2` | gleichzeitige Sandboxläufe je Prozess (R121) |
 | `run.budget_s` | — | `1800` | Gesamtzeit je Sitzung (R121) |
 | `run.max_output_bytes` | — | `65536` | Grenze je Ausgabestrom (R121) |
@@ -343,6 +344,7 @@ Vorrang: CLI-Schalter > Umgebungsvariable > TOML-Datei > Profil > Vorgabe.
 | `api.max_concurrent_runs` | — | `4` | gleichzeitige Agentenläufe an der HTTP-API (R89) |
 | `api.allowed_hosts` | `SKILLAGENT_API_ALLOWED_HOSTS` (Komma) | Bindepaar (`127.0.0.1:<port>`, `localhost:<port>`) | erlaubte Werte der `Host`-Kopfzeile (R88). `*` steht für den aktiven Port (`127.0.0.1:*` folgt `a2a.port`), `example.org` ohne Port gilt für jeden Port. Hinter einem Ingress den externen Namen eintragen; leer heißt: nur das Bindepaar |
 | `api.stream_ping_s` | `SKILLAGENT_API_STREAM_PING_S` | `15` | Abstand der Lebenszeichen im SSE-Strom in Sekunden (R97). 15 s liegt unter den üblichen Lesezeitlimits von Ingress und Rückspiegel (60 s und mehr); größere Werte öffnen die 504-Lücke wieder |
+| `a2a.task_deadline_s` | — | `300` | Frist je A2A-Aufgabe; Ende mit `TASK_STATE_FAILED` (R145) |
 | `api.run_deadline_s` | `SKILLAGENT_API_RUN_DEADLINE_S` | `300` | Gesamtfrist eines Laufs; danach endet er mit `stop_reason: "frist"` (R103). `max_turns` begrenzt Züge, nicht Zeit — ohne diese Frist hielte ein hängender Modellstrom eine Verbindung beliebig lange |
 | `api.max_queued_requests` | — | `16` | wartende Anfragen (JSON **und** Strom) über `api.max_concurrent_runs` hinaus; weitere werden mit 429 und `Retry-After` abgelehnt (R103, R110) |
 | `api.hide_details` | — | `true`, wenn `a2a.host` nicht lokal ist | `GET /health` nennt dann nur `status: "ok"` ohne Modellname und Werkzeugzahl (R77) |
@@ -417,7 +419,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | R22 | `Agent(session="s1")` schreibt jede Nachricht nach `sessions/s1.jsonl`; ein zweiter `Agent(session="s1")` sendet dieselbe Vorgeschichte als erste Anfrage | ST1 |
 | R23 | Mit zustimmendem `ApprovalFn` (Testvorbedingung): `memory_write("urlaub-2026", text, links=["reisen"])` legt `wiki/pages/urlaub-2026.md` an (Frontmatter `title`, `created`, `updated`, `tags`), ergänzt `index.md` um genau eine alphabetisch einsortierte Zeile und hängt einen `log.md`-Eintrag an | ST1 |
 | R24 | Neue Seite mit `links=[]` → `is_error=True`, Text „Neue Seite braucht mindestens einen Verweis auf eine bestehende Seite"; Datei entsteht nicht. Mit `links=["reisen"]`, wobei `reisen` fehlt → `is_error=True`, Text nennt die unbekannte Seite. Die erste Seite eines leeren Wikis ist ausgenommen (sonst wäre kein Start möglich) | ST1 |
-| R25 | `index.md` steht im Systemprompt; über `wiki_index_budget` wird an der letzten vollständigen Zeile gekürzt, nie mitten in einer Zeile | ST1 |
+| R25 | `index.md` steht im Systemprompt; über `wiki_index_budget` wird an der letzten vollständigen Zeile gekürzt, nie mitten in einer Zeile | ST1; ist der Index gekürzt, steht als letzte Zeile im Prompt „… Index gekürzt (run.wiki_index_budget); weitere Seiten über memory_search." |
 | R26 | `memory_search("urlaub")` findet `Urlaub` und `urlaubsreif` in Seiten (casefold), höchstens `limit` Treffer, je Treffer Pfad und Zeilennummer | ST1 |
 | R27 | Leeres Wiki (kein `index.md`) startet mit leerem Block, ohne Fehler; der erste `memory_write` legt `index.md` und `log.md` an | ST1 |
 | R67 | `memory_read("urlaub-2026")` liefert den Seitentext samt Frontmatter und Verweisen; unbekannte Seite → `is_error=True` mit Liste der vorhandenen Seiten | ST1 |
@@ -567,8 +569,10 @@ Teil der Prüfung in R71 und R76.
 | R106 | Das `ende`-Ereignis trägt, was die JSON-Antwort aus R78 trägt: `stop_reason`, `schritte`, `sitzung`, `werkzeuge` mit `name`, `ok`, `ms`; ein Aufrufer kann den Strom also ohne zweiten Aufruf auswerten | ST8 |
 | R107 | `/chat` mit `stream: true`: die Prüfungen vor dem ersten Byte regelt R101 (dort genannt R79, R81, R87, R88), die Lebenszeichen R97, der Abschluss im Erfolgsfall R104 (`ende`, dann `[DONE]`); nach dem ersten Byte endet ein echter Fehler mit `data: {"typ":"fehler","message":…,"code":…}` und `data: [DONE]`. Die Warteschlange aus R103 gilt für beide Ströme | ST8 |
 | R108 | Sitzungsschlüssel sind eindeutig: der Dateiname lautet `http-<slug(sub)>-<6 Hex aus sha256(sub)>-<name>`, höchstens 64 Zeichen. Zwei verschiedene `sub`-Werte, die sich nur in abgebildeten Zeichen (`a:b` gegen `a_b`) oder erst nach der 16. Stelle unterscheiden, ergeben damit **verschiedene** Dateien. Test mit drei Paaren, die vor dieser Änderung kollidierten | ST8 |
+| R146 | **Eine Ablage, ein Prozess:** `serve` und `chat` öffnen beim Start `<memory_dir>/.lock` und halten eine `flock`-Sperre. Ist sie belegt, endet der Start mit deutschem Hinweis und Exitcode 1. Damit schützt die prozessweite Sperre aus R62/R109 auch über Prozessgrenzen | ST9 |
 | R109 | Das Wiki ist eine **globale** Ablage: Schreibvorgänge (`index.md`, `log.md`, `pages/<slug>.md`) laufen unter **einer** prozessweiten Schreibsperre, unabhängig von der Sitzung. Test: zwei gleichzeitige `memory_write` aus verschiedenen Sitzungen hinterlassen einen vollständigen `index.md` (jede Seite genau eine Zeile) und zwei `log.md`-Einträge; der Index bleibt danach im Systemprompt verwendbar (R25) | ST8 |
 | R110 | Die Warteschlange ist für **alle** Anfragen begrenzt: gleichzeitige Läufe bis `api.max_concurrent_runs`, wartende Anfragen (JSON **und** Strom) bis `api.max_queued_requests`; darüber 429 mit `Retry-After` je Weg (R103). `api.run_deadline_s` zählt **ab Anfrageeingang**, also einschließlich Wartezeit; ein Aufruf, der in der Warteschlange die Frist überschreitet, endet mit `stop_reason: "frist"` ohne Modellaufruf. Test mit einem belegten Platz, einem wartenden und einem abgelehnten Aufruf sowie mit einer Frist, die schon im Warten abläuft | ST8 |
+| R145 | Der A2A-Strom hat eine eigene Frist `a2a.task_deadline_s` (Vorgabe 300 s): läuft sie ab, endet der Strom mit einem `statusUpdate` im Endzustand `TASK_STATE_FAILED` und `message` „frist"; die Aufgabe läuft nicht weiter. `api.run_deadline_s` gilt **nur** für den HTTP-Weg (R103). Überschneiden sich Fristen, zieht die kleinere: erst `run.budget_s`, dann `a2a.task_deadline_s` bzw. `api.run_deadline_s`, zuletzt `max_turns` | ST8 |
 | R111 | Nach ST8 wird Teil (a) von R66 um `a2a send -a <url> --stream "…"` erweitert: der offizielle Client muss die Lebenszeichen (`: ping`, R97) und den Strom bis zum Endzustand vertragen. Ist `a2a` nicht installiert, entfällt der Teil mit diesem Grund in der EVIDENCE (wie R66a). Der Test hängt an ST8, weil er dessen Lebenszeichen voraussetzt | ST8 |
 | R112 | Zwei Leser, ein Modell: `parse_skill()` erkennt den Leser **am Inhalt** — enthält der Rumpf alle 13 Pflichtabschnitte, gilt der strenge Leser (R28); sonst der tolerante Leser, sofern `name` und `description` vorhanden sind (R113). `Skill.format` ist `"skiLL.Md"` oder `"agent-skills"` | ST8 |
 | R113 | Toleranter Leser: `name` Pflicht und nach den Regeln der Agent-Skills-Spezifikation geprüft (1–64 Zeichen, nur `a-z0-9-`, kein `-` am Rand, kein `--`), `description` Pflicht (1–1024 Zeichen); sonst wird die Datei mit Warnung und Grund übersprungen. `license`, `compatibility`, `metadata`, `allowed-tools` werden in `frontmatter` übernommen und nicht ausgewertet; die Warnfelder `dangerous`, `requires_review` und `permissions` liest auch der tolerante Leser, damit R34 in beiden Formaten gilt | ST8 |
@@ -595,10 +599,11 @@ anderer Pfad, keine Option „ohne Container".
 | R125 | Fehlt ein Image, bricht der Lauf mit Hinweis ab; das Image wird **nicht** automatisch gezogen (R138) | ST9 |
 | R126 | Ohne geladenes Skill, ohne Erlaubnis für das Programm oder bei einem Pfad außerhalb des Skillordners antwortet das Werkzeug mit einer Ablehnung samt Grund und startet nichts | ST9 |
 | R139 | **Ein** beschreibbarer Ordner je Lauf: `/out` als `tmpfs` mit der Größe `run.out_max_bytes`. Kein anderer Pfad im Container ist beschreibbar; ein Lauf, der mehr schreibt, scheitert an der Größe, nicht am Mount | ST9 |
-| R140 | **Übernahme durch den Agenten:** nach Exitcode 0 kopiert der Agent die Dateien aus `/out` nach `<run.out_dir>/<sitzung>/<lauf-id>/`. Jeder Pfad wird auf relative Teile reduziert (kein `..`, kein absoluter Pfad, Tiefe ≤ `run.out_depth`), Dateien über `run.out_max_bytes` oder mehr als `run.out_max_files` werden abgelehnt. Die Übernahme ist ein **Schreibvorgang** und braucht den Freigabepfad aus §4.3 (N4); im Serverbetrieb endet sie bei `wartet_freigabe`, die Dateien bleiben dann im Container und werden verworfen | ST9 |
+| R140 | **Übernahme durch den Agenten:** nach Exitcode 0 kopiert der Agent die Dateien aus `/out` nach `<run.out_dir>/<sitzung>/<lauf-id>/`. Jeder Pfad wird auf relative Teile reduziert (kein `..`, kein absoluter Pfad, Tiefe ≤ `run.out_depth`), Dateien über `run.out_max_bytes` oder mehr als `run.out_max_files` werden abgelehnt. Die Übernahme ist ein **Schreibvorgang** und braucht den Freigabepfad aus §4.3 (N4); sie erbt die Freigabe aus R123 nur für dasselbe (Skill, Programm), sonst wird je Lauf neu gefragt. Im Serverbetrieb endet sie bei `wartet_freigabe`, die Dateien bleiben dann im Container und werden verworfen | ST9 |
 | R141 | Das Werkzeugergebnis nennt je übernommener Datei Name, Größe und SHA-256, dazu die Zahl der abgelehnten Dateien mit Grund. Dateiinhalte stehen nie im Ergebnis und nie in `tools.log` | ST9 |
 | R142 | Grenzen der Übernahme sind hart: ein Lauf mit abgelehnten Dateien endet mit `stop_reason: "ausgabe"`, übernimmt aber die zulässigen Dateien nur dann, wenn `run.partial_ok` gesetzt ist; sonst wird nichts übernommen | ST9 |
-| R143 | Nebenläufigkeit: höchstens `run.max_parallel` Läufe je Prozess. Weitere Aufrufe warten in einer eigenen Warteschlange mit der Frist `run.timeout_s`; läuft sie ab, endet der Aufruf mit `stop_reason: "belegt"` und startet nichts. Im Serverbetrieb gilt dieselbe Grenze; `api.max_queued_requests` betrifft nur die HTTP-Anfragen (R110) | ST9 |
+| R143 | Nebenläufigkeit: höchstens `run.max_parallel` Läufe je Prozess. Weitere Aufrufe warten in einer eigenen Warteschlange mit der Frist `run.queue_deadline_s`; läuft sie ab, endet der Aufruf mit `stop_reason: "belegt"` und startet nichts. Im Serverbetrieb gilt dieselbe Grenze; `api.max_queued_requests` betrifft nur die HTTP-Anfragen (R110) | ST9 |
+| R144 | Der Strom der Fassade wird **mit dem offiziellen SDK** geprüft: `openai.OpenAI(base_url=…).chat.completions.create(stream=True)` gegen den laufenden Dienst liest alle Rahmen bis `[DONE]`, verträgt die `: ping`-Kommentare und mehrere `finish_reason`-Werte im selben Strom. Integrationstest, Ergebnis nach `evidence/ST8.md` | ST8 |
 
 ### 6.16 MCP-Konformität: jeder Server (Stufe 10, durch E16 beauftragt)
 
@@ -616,7 +621,7 @@ anderer Pfad, keine Option „ohne Container".
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| R134 | **Ein Konfigurationsfile** (`agent.toml`) beschreibt eine Einsatzumgebung vollständig: Profil, Modell, Werkzeuge, Skill-Korpus, Sandbox-Policy, MCP-Server, Freigabemodus. Kein Code wird je Einsatz geändert | ST9 |
+| R134 | **Ein Konfigurationsfile** (`agent.toml`) beschreibt eine Einsatzumgebung vollständig: Profil, Modell, Werkzeuge, Skill-Korpus, Sandbox-Policy, MCP-Server. Wie die Freigabe läuft, folgt aus dem Betrieb, nicht aus einer Einstellung (§4.3). Kein Code wird je Einsatz geändert | ST9 |
 | R135 | **Adapter statt Umbau:** Skill-Format, Werkzeugsatz und MCP-Server sind Konfiguration; ein neuer Einsatz fügt höchstens einen Adapter und einen Abschnitt in `agent.toml` hinzu. `docs/BLUEPRINT.md` nennt die Änderungspunkte als Tabelle | ST9 |
 | R136 | **Prüfbarer Minimalzustand:** `skillagent doctor` (Unterbefehl der bestehenden CLI, kein zweiter Einstiegspunkt) prüft ohne Netz: Konfiguration gültig, Sandbox-Image vorhanden, Podman rootless erreichbar, Skill-Korpus lesbar, MCP-Server erreichbar (optional), Werkzeuge geladen. Ausgabe: je Prüfung `ok`/`fehlt` mit Grund, Exitcode 1 bei „fehlt" | ST9 |
 | R137 | **Ein Beispiel pro Bauart:** die Blaupause enthält drei fertige `agent.toml`-Beispiele — „Notizen" (heute), „Skill-Runner" (Sandbox, lesend), „Doku-Assistent" (MCP mit Anmeldung). Jedes Beispiel wird in einem Test geladen und geprüft | ST9 |
@@ -700,6 +705,7 @@ anderer Pfad, keine Option „ohne Container".
 | RIS25 | Unter Last wartet eine Anfrage in der Warteschlange und sendet kein Byte — genau der 504-Fall, den ST8 beheben soll | R103: Verbindung sofort öffnen, Lebenszeichen und `status`-Ereignisse; über `api.max_queued_requests` hinaus 429. Die Zahl gleichzeitiger Ströme gegen `api.max_concurrent_runs` gehört in die EVIDENCE |
 | RIS26 | Ein hängender Modellstrom hält eine Verbindung und einen Platz unbegrenzt offen (`max_turns` zählt Züge, nicht Zeit) | `api.run_deadline_s` (Vorgabe 300 s); danach endet der Lauf mit `stop_reason: "frist"` im `ende`-Ereignis auf `/chat` bzw. als `finish_reason` auf der Fassade (R96, R103) |
 | RIS27 | Ein HS256-JWT ist bis `exp` nicht widerrufbar; wer das Geheimnis teilt, stellt jedes `sub` aus, und eine leere `api.jwt_subjects`-Liste akzeptiert jedes gültige Token | Außerhalb von Loopback `api.jwt_subjects` füllen (Positivliste); Geheimnis nicht teilen, `api.jwt_ttl_s` klein halten; ein Geheimniswechsel entwertet alle Tokens |
+| RIS28 | Zwei Prozesse auf derselben `memory_dir` würden Sitzungen, Wiki und Aufgabenspeicher ohne gemeinsame Sperre schreiben | `serve` und `chat` halten eine `flock`-Sperre auf `<memory_dir>/.lock` (R146); ein zweiter Prozess startet nicht. Ein Netzdateisystem ohne `flock` hebt die Grenze auf — dort eine eigene `memory_dir` |
 
 ## 10. Entscheidungen
 
@@ -871,6 +877,7 @@ Stille ist keine Freigabe.
 | 28 | 2026-12-11 | Review-Befunde zu Revision 27: §14 auf Revision 28, GAUNTLET nennt die Netz-Ausnahmen und `evidence/ST10.md`, Servername `mcp-server-time` mit Paket und Start, `run.max_parallel` für gleichzeitige Läufe (R121, §5), `skillagent doctor` und `skillagent pull-image` als Unterbefehle der bestehenden CLI, ALT3 entdoppelt |
 | 29 | 2026-12-11 | Review-Befunde zu Revision 28: ST5-Ausnahme (kein RED-Beleg) in der Stufentabelle sichtbar, `mcp.port` in §5, MCP-Schlüssel auf eine Ebene (`mcp.servers.<name>.transport`/`.auth`), R121 mit getrennten Endwerten `timeout`/`budget`, neue R143 für die Warteschlange der Sandbox (`run.max_parallel`), R31 auf das gemessene Korpus bezogen, R94-Streamfall als historisch markiert, ALT5 auf die Messung gestützt |
 | 30 | 2026-12-11 | Review-Befunde zu Revision 29: Statusdrift behoben (ST9/ST10 gebaut, belegt, gepusht), Freigabe als E18 mit wörtlichem Beleg nachgetragen, §10.2 und §14 auf Abnahme gestellt, Vertragsumfang R118–R143, R143 an das Ende der §6.15-Tabelle sortiert, §11-Kopf nennt die ST5-Ausnahme |
+| 31 | 2026-12-11 | Zweiter Review-Lauf: R144 (SDK-Strom), R145 (A2A-Frist und Vorrang), R134 ohne „Freigabemodus", R146 (flock) mit RIS28, R25 mit Kürzungshinweis, `run.queue_deadline_s` (R143), R140 mit Übernahmefreigabe |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.

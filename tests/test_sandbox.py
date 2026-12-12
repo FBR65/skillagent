@@ -683,3 +683,32 @@ def test_st9_build_agent_registers_the_tool_only_when_enabled(tmp_path: Path) ->
         load_config(env=basis, cli={"run_enabled": True, "run_image": "test:1"}), "probe2"
     )
     assert "run_skill_script" in an.registry.names()
+
+
+def test_st9_queue_has_its_own_deadline(policy: SandboxPolicy, skill: Path) -> None:
+    """Die Warteschlange hat eine eigene Frist, nicht die Laufzeit (R143)."""
+    from dataclasses import replace as _replace
+
+    sandbox = Sandbox(
+        _replace(policy, max_parallel=1, queue_deadline_s=0.05, timeout_s=99.0),
+        runner=FakeRunner(),
+    )
+    sandbox._slots.acquire()
+    try:
+        ergebnis = sandbox.run(skill, "python3", ["scripts/rechne.py"], session="s1")
+        assert ergebnis.stop_reason == "belegt"
+        assert ergebnis.duration_ms == 0
+    finally:
+        sandbox._slots.release()
+
+
+def test_st9_index_truncation_is_visible(tmp_path: Path) -> None:
+    """Ein gekürzter Wiki-Index sagt es im Text (R25)."""
+    from skillagent.wiki import Wiki
+
+    wiki = Wiki(tmp_path / "wiki", index_budget=40)
+    wiki.write("start", "Inhalt", links=[])
+    wiki.write("zwei", "Inhalt", links=["start"])
+    text = wiki.index_text()
+    assert "Index gekürzt" in text
+    assert len(text) < 200

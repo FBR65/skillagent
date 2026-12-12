@@ -85,6 +85,7 @@ class AgentConfig:
     run_image: str = ""
     run_programs: tuple[str, ...] = ("python3", "node", "bash", "sh")
     run_timeout_s: float = 120.0
+    run_queue_deadline_s: float = 30.0
     run_budget_s: float = 1800.0
     run_max_output_bytes: int = 65536
     run_max_parallel: int = 2
@@ -102,6 +103,7 @@ RUN_KEYS: frozenset[str] = frozenset(
         "image",
         "programs",
         "timeout_s",
+        "queue_deadline_s",
         "budget_s",
         "max_output_bytes",
         "max_parallel",
@@ -162,7 +164,7 @@ _INT_KEYS = frozenset(
     }
 )
 _FLOAT_KEYS = frozenset(
-    {"temperature", "api_run_deadline_s", "api_stream_ping_s", "run_timeout_s", "run_budget_s"}
+    {"temperature", "api_run_deadline_s", "api_stream_ping_s", "run_timeout_s", "run_queue_deadline_s", "run_budget_s"}
 )
 _PATH_KEYS = frozenset({"notes_dir", "skills_dir", "memory_dir", "run_out_dir"})
 _BOOL_KEYS = frozenset({"api_hide_details", "run_enabled", "run_partial_ok"})
@@ -372,6 +374,7 @@ def load_config(
         "run_image": "",
         "run_programs": ("python3", "node", "bash", "sh"),
         "run_timeout_s": 120.0,
+        "run_queue_deadline_s": 30.0,
         "run_budget_s": 1800.0,
         "run_max_output_bytes": 65536,
         "run_max_parallel": 2,
@@ -447,6 +450,7 @@ def _build(values: dict[str, Any]) -> AgentConfig:
         run_image=str(values["run_image"]),
         run_programs=tuple(values["run_programs"]),
         run_timeout_s=float(values["run_timeout_s"]),
+        run_queue_deadline_s=float(values["run_queue_deadline_s"]),
         run_budget_s=float(values["run_budget_s"]),
         run_max_output_bytes=int(values["run_max_output_bytes"]),
         run_max_parallel=int(values["run_max_parallel"]),

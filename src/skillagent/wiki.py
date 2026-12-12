@@ -16,6 +16,11 @@ LINK = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
 REQUIRED_FRONTMATTER = ("title", "created", "updated")
 
 
+INDEX_GEKUERZT = (
+    "… Index gekürzt (run.wiki_index_budget); weitere Seiten über memory_search.\n"
+)
+"""Zeile, die im Prompt steht, wenn der Index nicht vollständig passt (R25)."""
+
 SCHREIBSPERRE = threading.Lock()
 """Das Wiki ist eine Ablage für alle Sitzungen; Schreibvorgänge laufen nacheinander (R109)."""
 
@@ -100,6 +105,8 @@ class Wiki:
                 break
             gekuerzt.append(line)
             laenge += len(line)
+        # Der Rest verschwindet aus dem Prompt; ohne diesen Satz bliebe es unbemerkt (R25).
+        gekuerzt.append(INDEX_GEKUERZT.format(anzahl=len(text.splitlines()) - len(gekuerzt)))
         return "".join(gekuerzt)
 
     def read(self, slug: str) -> str:
