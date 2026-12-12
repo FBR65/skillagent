@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -534,23 +535,20 @@ def test_st10_config_accepts_transport_and_auth(tmp_path: Path) -> None:
 
     datei = tmp_path / "agent.toml"
     datei.write_text(
-        """
-[[mcp.servers]]
-name = "alt"
-url = "https://s.test/sse"
-transport = "sse"
-auth = "bearer"
-token_env = "TOK"
-
-[[mcp.servers]]
-name = "vor"
-url = "https://s2.test/mcp"
-auth = "oauth-static"
-[ [mcp.servers].oauth ]  # absichtlich falsch: Liste statt Tabelle
-""".replace("[ [mcp.servers].oauth ]  # absichtlich falsch: Liste statt Tabelle\n", '[mcp.servers.oauth]\ntoken_url = "https://a/token"\nclient_id = "i"\n')
-        .strip()
-        .replace("[[mcp.servers]]\nname = \"vor\"", "[[mcp.servers]]\nname = \"vor\"")
-        + "\n",
+        '[[mcp.servers]]\n'
+        'name = "alt"\n'
+        'url = "https://s.test/sse"\n'
+        'transport = "sse"\n'
+        'auth = "bearer"\n'
+        'token_env = "TOK"\n'
+        "\n"
+        '[[mcp.servers]]\n'
+        'name = "vor"\n'
+        'url = "https://s2.test/mcp"\n'
+        'auth = "oauth-static"\n'
+        '[mcp.servers.oauth]\n'
+        'token_url = "https://a/token"\n'
+        'client_id = "i"\n',
         encoding="utf-8",
     )
     cfg = load_config(toml_path=datei, env={"SKILLAGENT_PROFILE": "local"})
@@ -566,3 +564,64 @@ auth = "oauth-static"
     )
     with pytest.raises(ConfigError, match="Transport"):
         load_config(toml_path=falsch, env={"SKILLAGENT_PROFILE": "local"})
+
+
+def test_st10_matrix_really_calls_the_tool(monkeypatch: Any) -> None:
+    """Eine Matrixzeile ohne Werkzeugaufruf ist kein Haken (R132)."""
+    from scripts.mcp_matrix import Server, pruefe
+
+    gerufen: list[str] = []
+
+    class Fake:
+        def __init__(self, config: Any) -> None:
+            self.config = config
+            self.negotiated_version = ""
+
+        def discover(self) -> dict[str, Any]:
+            return {"supportedVersions": ["2026-07-28"]}
+
+        def capabilities(self) -> dict[str, Any]:
+            return {"tools": {}}
+
+        def list_tools(self) -> list[dict[str, Any]]:
+            return [{"name": "tun"}]
+
+        def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
+            gerufen.append(name)
+            return "ergebnis"
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr("scripts.mcp_matrix.McpClient", Fake)
+    zeile = pruefe(Server(name="x", transport="http", url="https://x.test/mcp", tool="tun"))
+    assert zeile["call"] == "ok"
+    assert gerufen == ["tun"]
+
+
+def test_st10_oauth_error_names_no_secret() -> None:
+    """Eine abgelehnte OAuth-Anfrage nennt kein Geheimnis (R133)."""
+    from skillagent.mcp_auth import AuthError, OAuthSettings, TokenStore, fetch_token
+
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(401, text="nein")))
+    with pytest.raises(AuthError) as fehler:
+        fetch_token(
+            OAuthSettings(token_url="https://a/token", client_id="i", client_secret="s3hr-geheim"),
+            store=TokenStore(),
+            name="x",
+            http=client,
+        )
+    assert "s3hr-geheim" not in str(fehler.value)
+
+
+def test_st10_config_refuses_unknown_auth(tmp_path: Path) -> None:
+    """Eine unbekannte Anmeldeart in der TOML ist ein Konfigurationsfehler (R128)."""
+    from skillagent.config import ConfigError, load_config
+
+    datei = tmp_path / "falsch-auth.toml"
+    datei.write_text(
+        '[[mcp.servers]]\nname = "x"\nurl = "https://x.test/mcp"\nauth = "zauber"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="Anmeldeart"):
+        load_config(toml_path=datei, env={"SKILLAGENT_PROFILE": "local"})

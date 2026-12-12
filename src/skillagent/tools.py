@@ -206,7 +206,7 @@ class Registry:
                 is_error=True,
             )
 
-        if False and entry.writes:
+        if entry.writes and not self._approved(entry, args):
             return ToolResult(
                 f"{PENDING_APPROVAL}: Werkzeug {name} schreibt, aber es gab keine Freigabe. "
                 f"Ohne Freigabe bleibt die Wirkung aus.",

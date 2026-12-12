@@ -88,7 +88,7 @@ run_mutant "M14 Mcp-Name fehlt" src/skillagent/mcp_client.py \
 run_mutant "M15 Protocol-Version fehlt in _meta" src/skillagent/mcp_client.py \
     '            META_VERSION: PROTOCOL_VERSION,' '            META_VERSION: "",'
 run_mutant "M16 Revision wird nicht geprueft" src/skillagent/mcp_client.py \
-    '        if PROTOCOL_VERSION not in versionen:' '        if False:'
+    '        bekannt = [v for v in versionen if v in KNOWN_VERSIONS]' '        bekannt = versionen'
 run_mutant "M17 input_required gilt als Erfolg" src/skillagent/mcp_client.py \
     '        if art == "input_required":' '        if False:'
 run_mutant "M18 Werkzeugname ohne Serverpraefix" src/skillagent/mcp_client.py \
@@ -249,9 +249,11 @@ run_mutant "M81 unbekannte Revision wird angenommen" src/skillagent/mcp_client.p
 run_mutant "M82 SSE-Endpunkt wird nicht gelesen" src/skillagent/mcp_client.py \
     '        if self.config.transport != "sse" or self._endpoint or self._http is None:' '        if True:'
 run_mutant "M83 Bearer ohne Schluesselpruefung" src/skillagent/mcp_auth.py \
-    '    if not token:' '    if False:'
-run_mutant "M84 OAuth-Geheimnis im Klartext geprueft" src/skillagent/mcp_auth.py \
-    '    secret = _aus_umgebung(settings.client_secret, umgebung)' '    secret = settings.client_secret or "leer"'
+    '    token = env.get(token_env) or os.environ.get(token_env, "")
+    if not token:' '    token = env.get(token_env) or os.environ.get(token_env, "")
+    if False:'
+run_mutant "M84 OAuth-Fehler nennt das Geheimnis" src/skillagent/mcp_auth.py \
+    '            f"client_secret; der Wert erscheint nie in einer Meldung."' '            f"client_secret={daten.get(chr(99)+chr(108)+chr(105)+chr(101)+chr(110)+chr(116)+chr(95)+chr(115)+chr(101)+chr(99)+chr(114)+chr(101)+chr(116))}."'
 run_mutant "M85 Tokenablauf ignoriert" src/skillagent/mcp_auth.py \
     '        if gueltig_bis and gueltig_bis < time.time():' '        if False:'
 run_mutant "M86 Matrix ohne echten Aufruf" scripts/mcp_matrix.py \
