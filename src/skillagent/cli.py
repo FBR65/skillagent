@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -57,9 +58,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "befehl",
         nargs="?",
-        choices=["chat", "tools", "skills", "serve", "token", "doctor", "pull-image"],
+        choices=["chat", "tools", "skills", "serve", "token", "doctor", "pull-image", "farm"],
     )
-    parser.add_argument("unterbefehl", nargs="?", choices=["list", "sync"])
+    parser.add_argument(
+        "unterbefehl", nargs="?", choices=["list", "sync", "serve", "token", "agents"]
+    )
     parser.add_argument("ziel", nargs="?", help="URL für skills sync.")
     parser.add_argument("--once", metavar="FRAGE", help="Eine Frage beantworten und beenden.")
     parser.add_argument("--profile", help="Profil: local oder cloud.")
@@ -75,6 +78,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--mcp-port", type=int, default=8788, help="Port des MCP-Servers.")
     parser.add_argument("--yes", action="store_true", help="Bestätigung für pull-image.")
     parser.add_argument("--toml", help="Pfad zur TOML-Datei (wie --config).")
+    parser.add_argument("--registry", help="Pfad der farm.toml (Vorgabe: ./farm.toml).")
+    parser.add_argument("--state", help="Ablage der Farm (Vorgabe: ./farm-state).")
+    parser.add_argument("--port", type=int, help="Port der Farm-Schnittstelle.")
     return parser
 
 
@@ -94,6 +100,9 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "subject": args.subject,
         "ttl": args.ttl,
         "yes": bool(args.yes),
+        "registry": args.registry,
+        "state": args.state,
+        "port": args.port,
     }
     if args.profile:
         out["profile"] = args.profile
@@ -326,6 +335,95 @@ def _token_command(config: AgentConfig, subject: str, ttl: int | None) -> int:
     return 0
 
 
+def _farm_command(args: dict[str, Any]) -> int:
+    """`skillagent farm serve|token|agents` (OST4)."""
+    from skillagent.farm import lade_registry
+    from skillagent.farm_ablage import LaufAblage
+
+    unterbefehl = args.get("unterbefehl") or "agents"
+    registry_pfad = Path(args.get("registry") or "farm.toml")
+    if not registry_pfad.exists():
+        print(f"Verzeichnis fehlt: {registry_pfad}", file=sys.stderr)
+        return 1
+    from skillagent.farm import FarmConfigError
+
+    try:
+        registry = lade_registry(registry_pfad)
+    except FarmConfigError as fehler:
+        print(f"Verzeichnisfehler: {fehler}", file=sys.stderr)
+        return 1
+
+    if unterbefehl == "agents":
+        from skillagent.farm import farm_agents_text
+
+        print(farm_agents_text(registry))
+        return 0
+
+    geheim = os.environ.get("SKILLAGENT_API_JWT_SECRET", "")
+    if not geheim:
+        print(
+            "Kein Schlüssel: Setze SKILLAGENT_API_JWT_SECRET ([api] jwt_secret).",
+            file=sys.stderr,
+        )
+        return 1
+
+    if unterbefehl == "token":
+        import jwt
+
+        sub = args.get("subject")
+        if not sub:
+            print(
+                "Aufruf: skillagent farm token --subject <name> [--ttl <sekunden>]",
+                file=sys.stderr,
+            )
+            return 2
+        gueltig = int(args.get("ttl") or 3600)
+        print(
+            jwt.encode({"sub": sub, "exp": int(time.time()) + gueltig}, geheim, algorithm="HS256")
+        )
+        return 0
+
+    if unterbefehl == "serve":
+        from skillagent.farm_api import FarmService, create_app
+        from skillagent.farm_dispatch import baue_verteiler
+
+        ablage = LaufAblage(
+            Path(args.get("state") or registry.settings.state_dir),
+            keep_runs=registry.settings.keep_runs,
+        )
+
+        class Fabrik:
+            """Baut je Auftrag einen Verteiler aus dem Verzeichnis."""
+
+            def __init__(self) -> None:
+                self.registry = registry
+
+            def __call__(self, *, on_teil: Any = None) -> Any:
+                verteiler, warnungen = baue_verteiler(registry)
+                for warnung in warnungen:
+                    print(warnung, file=sys.stderr)
+                verteiler.on_teil = on_teil
+                return verteiler
+
+        service = FarmService(
+            Fabrik(),
+            ablage=ablage,
+            max_parts=registry.settings.max_parts,
+            total_budget_s=registry.settings.total_budget_s,
+        )
+        app = create_app(
+            service,
+            secret=geheim,
+            allowed_hosts=("127.0.0.1:*", "localhost:*"),
+            ping_s=15.0,
+        )
+        _uvicorn_run(app, "127.0.0.1", int(args.get("port") or 8899))
+        return 0
+
+    print(f"Unbekannter Unterbefehl: {unterbefehl}", file=sys.stderr)
+    return 2
+
+
 def _uvicorn_run(app: Any, host: str, port: int) -> None:
     """Start uvicorn (separate function so tests can replace it)."""
     import uvicorn
@@ -413,6 +511,9 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
         if args["befehl"] == "doctor":
             return _doctor(config)
         return _pull_image(config, bool(args.get("yes")))
+
+    if args["befehl"] == "farm":
+        return _farm_command(args)
 
     if args["befehl"] == "token":
         try:

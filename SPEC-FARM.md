@@ -1,8 +1,9 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 8 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 9 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
-(`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14). OST4 bis OST6 sind offen.
+(`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
+(`evidence/OST4.md`). OST5 und OST6 sind offen.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -285,6 +286,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E12 | 2026-12-11 | Die drei Anschlüsse aus `evidence/OST2.md` sind geschlossen; beim Verdrahten kam eine Lücke in O15 ans Licht (Nachforderung wäre gesperrt worden) und ist mit `;nf=1` behoben | §6.2, §6.3, §11 — Beleg, wörtlich: „Schliesse die drei Anschlüsse" |
 | E13 | 2026-12-11 | OST3 ist gebaut und belegt: Ablage je Auftrag, `run_id` im `tools.log`, Aufbewahrung nach jedem Lauf (`evidence/OST3.md`) | §6.5, §11 — Beleg, wörtlich: „OST3 Freigabe" |
 | E14 | 2026-12-11 | Die Wiederholungssperre speichert das Ergebnis und hat eine Haltbarkeitsfrist `farm.run_keep_s` (7 Tage); Einträge werden nicht am Laufende gelöscht, weil ein verlorener Rückweg sonst doppelt rechnet | §5, O15, ORIS2 — Beleg, wörtlich: „Ergebnis mitspeichern und Haltbarkeitsfrist" |
+| E15 | 2026-12-11 | OST4 ist gebaut und belegt: vier Pfade, JWT, Strom, Fehlerform, `farm serve/token/agents`; O44 ist gebaut, aber ohne Test (`evidence/OST4.md` §5) | §6.4, §6.6, §11 — Beleg, wörtlich: „Freigabe OST4" |
 
 ### 10.2 Offen
 
@@ -353,6 +355,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 9 | 2026-12-11 | OST4 gebaut und belegt (E15); O44 gebaut, Test fehlt und ist benannt |
 | 8 | 2026-12-11 | O15 geändert (E14): Eintrag mit Ergebnis, Antwort aus dem Eintrag, Frist `farm.run_keep_s`; §5 und ORIS2 nachgezogen |
 | 7 | 2026-12-11 | OST3 gebaut und belegt (E13) |
 | 6 | 2026-12-11 | Die drei Anschlüsse geschlossen (E12): Arbeiterseite im `a2a_server`, Abschnittsprüfung aus dem Korpus, Budgetprüfung in `baue_verteiler`. Nachforderung mit `;nf=1` gegen die Sperre abgesichert |

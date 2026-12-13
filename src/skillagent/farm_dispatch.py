@@ -163,6 +163,7 @@ class FarmDispatcher:
         abschnitte: Callable[[str], list[str]] | None = None,
         sender: Callable[[str, str, float], str] | None = None,
         ablage: LaufAblage | None = None,
+        on_teil: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         """Nimm Verzeichnis, Grenzen und die beiden austauschbaren Teile."""
         self.registry = registry
@@ -172,6 +173,7 @@ class FarmDispatcher:
         self.abschnitte = abschnitte
         self.sender = sender or _standard_sender(registry)
         self.ablage = ablage
+        self.on_teil = on_teil
 
     def dispatch(
         self, teile: list[Teil], *, run_id: str, depth: int = 0, auftrag: str = ""
@@ -230,6 +232,13 @@ class FarmDispatcher:
             "teile": [e.als_dict() for e in fertig],
         }
 
+    def _melde(self, run_id: str, ergebnis: TeilErgebnis) -> None:
+        """Teil-Ergebnis ablegen und melden (O20, O41)."""
+        if self.ablage is not None:
+            self.ablage.teil(run_id, ergebnis.als_dict())
+        if self.on_teil is not None:
+            self.on_teil(ergebnis.als_dict())
+
     def beende(self, run_id: str, ergebnis_text: str) -> None:
         """Schreibe `ergebnis.md` und räume ältere Läufe ab (O20, O22)."""
         if self.ablage is not None:
@@ -267,8 +276,7 @@ class FarmDispatcher:
                 url=url,
             )
             ziel[nummer] = abgebrochen
-            if self.ablage is not None:
-                self.ablage.teil(run_id, abgebrochen.als_dict())
+            self._melde(run_id, abgebrochen)
             return
 
         nachforderungen = 0
@@ -297,8 +305,7 @@ class FarmDispatcher:
             ohne_pruefung=ohne_pruefung,
         )
         ziel[nummer] = fertig_teil
-        if self.ablage is not None:
-            self.ablage.teil(run_id, fertig_teil.als_dict())
+        self._melde(run_id, fertig_teil)
 
     def _ohne_pruefung(self, agent: str) -> bool:
         """Wahr, wenn der Skill des Arbeiters nicht im Korpus liegt (O17, Grenze)."""
