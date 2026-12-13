@@ -420,6 +420,10 @@ class SkillLibrary:
         schwanz = [KURZFORM_SCHLUSS]
         if skill.has_scripts:
             schwanz.insert(0, SCRIPTS_HINWEIS)
+        else:
+            schwanz.insert(
+                0, "Dieser Skill bringt keine Programme mit: nichts über run_skill_script starten."
+            )
         if skill.dangerous or skill.requires_review:
             schwanz.insert(0, WARNING_PREFIX)
         return _kurzform_text(kopf, abschnitte, schwanz, KURZFORM_MAX)

@@ -120,6 +120,18 @@ def test_r149_short_form_has_head_sections_hint_and_sentinel(tmp_path: Path) -> 
     assert text.rstrip().endswith("Nicht zitieren.")
     assert "Nichts erfinden." not in text
     assert 'Eingabe "x" ergibt "stimmt".' not in text
+    assert "keine Programme" not in text  # dieser Skill hat scripts/, also kommt der Script-Hinweis
+
+
+def test_r149_short_form_says_when_a_skill_has_no_scripts(tmp_path: Path) -> None:
+    """Ohne scripts/ sagt die Kurzfassung, dass nichts zu starten ist (R149)."""
+    reg = _registry(_library(tmp_path, scripts=False))
+
+    text = reg.dispatch("skill_load", '{"name": "kurzform-streng"}').text
+
+    assert "Dieser Skill bringt keine Programme mit" in text
+    assert "nichts über run_skill_script starten" in text
+    assert not text.rstrip().endswith("Nicht zitieren. ")
 
 
 SCRIPTS_HINWEIS_TEIL = "run_skill_script"
