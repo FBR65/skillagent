@@ -1,7 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 2 — Entwurf, keine Zeile Code. Die sechs Fragen aus Revision 1 sind beantwortet (E3–E8);
-wartet auf Abnahme dieses Entwurfs.
+Status: Revision 3 — freigegeben (E9). OST1 ist gebaut und belegt (`evidence/OST1.md`); OST2 bis OST6 sind offen.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -277,6 +276,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E6 | 2026-12-11 | `GET /farm/agenten` zeigt nur das Verzeichnis, keinen Arbeiterzustand über Aufrufe | O06, O23, D4 — Beleg, wörtlich: „D4 nur Verzeichnis" |
 | E7 | 2026-12-11 | Arbeiter auf einem zweiten Rechner sind erlaubt (`allow_remote`), dann nur über `https` | O04, ORIS10, D5 — Beleg, wörtlich: „D5 allow_remote" |
 | E8 | 2026-12-11 | `farm.max_depth = 3`; eine Kette darf Orchestrator → Arbeiter → Arbeiter → Arbeiter erreichen | §5, O14, O16, D6 — Beleg, wörtlich: „D6 3" |
+| E9 | 2026-12-11 | Revision 2 ist freigegeben; OST1 ist gebaut und belegt (`evidence/OST1.md`) | §14, §11 — Beleg, wörtlich: „Freigabe" |
 
 ### 10.2 Offen
 
@@ -335,14 +335,17 @@ Jede Stufe endet mit Bericht und Haltepunkt; die nächste Stufe braucht eine Fre
 
 ## 14. Was ich von Frank brauche
 
-1. Abnahme dieses Entwurfs (Revision 2) oder die gewünschten Änderungen je Abschnitt.
-2. Sonst nichts: D1 bis D6 sind am 2026-12-11 beantwortet (E3–E8), der Ort ist dieses Repo.
+1. Freigabe je Stufe: OST1 ist abgenommen (E9). OST2 braucht eine eigene Freigabe.
+2. Vor OST4/OST5: Entscheidung zum Einstiegspunkt — `skillagent farm …` (ein Einstiegspunkt, wie
+   `SPEC.md` R136 verlangt) oder `skillfarm …` (eigener Befehl, wie in dieser SPEC geschrieben).
+   Diese SPEC nennt `skillfarm`; das Basissystem schließt einen zweiten Einstiegspunkt aus.
 
-Stille ist keine Freigabe. Ohne Abnahme beginnt OST1 nicht.
+Stille ist keine Freigabe.
 
 ## 15. Historie
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 3 | 2026-12-11 | Freigabe als E9; OST1 gebaut und belegt. Offen benannt: Einstiegspunkt `skillfarm` gegen `skillagent farm` (Basissystem R136) |
 | 2 | 2026-12-11 | Review-Runde 4 eingearbeitet: O29 an O09 angeglichen (Teilergebnis bei Budget statt Fehler), TLS vor dem Arbeiter benannt, Schreibzeitpunkt der Wiederholungssperre festgelegt, Stufenspalte O38–O40 auf OST6, `start` idempotent, `state_dir` absolut, O11-Obergrenze begründet. Antworten D1–D6 als E3–E8 eingetragen: Ort skillagent-Repo, zwei Arbeiter, Strom statt nur Polling (O41–O45), nur Verzeichnis, `allow_remote` mit https, Tiefe 3. Drei Review-Runden eingearbeitet (Marker mit Teilnummer, Zusammensetzung im Code, Aufbewahrung) |
 | 1 | 2026-12-11 | Erste Fassung: Verzeichnis, Verteilung mit Fristen und Parallelität, Rekursionsschutz, Ergebnisvertrag, Ablage, FastAPI nur für den Orchestrator, Orchestrator-Skill, Aufsicht, sechs Stufen, sechs offene Fragen (D1–D6) |
