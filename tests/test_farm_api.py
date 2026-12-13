@@ -86,12 +86,12 @@ def _auth() -> dict[str, str]:
 def test_o23_vier_pfade_und_keine_arbeiterroute(tmp_path: Path, arbeiter: Any) -> None:
     client = _client(tmp_path, arbeiter)
     pfade = {p for p in client.get("/openapi.json", headers=_auth()).json()["paths"]}
-    assert pfade == {"/gesundheit", "/farm/agenten", "/auftrag", "/auftrag/{run_id}"}
+    assert pfade == {"/health", "/farm/agenten", "/auftrag", "/auftrag/{run_id}"}
 
 
-def test_o24_ohne_token_401_gesundheit_frei(tmp_path: Path, arbeiter: Any) -> None:
+def test_o24_ohne_token_401_health_frei(tmp_path: Path, arbeiter: Any) -> None:
     client = _client(tmp_path, arbeiter)
-    assert client.get("/gesundheit").status_code == 200
+    assert client.get("/health").status_code == 200
     assert client.get("/farm/agenten").status_code == 401
     assert client.post("/auftrag", json={"auftrag": "x"}).status_code == 401
     falsch = {"Authorization": "Bearer falsch"}
@@ -159,8 +159,8 @@ def test_o28_rumpfgrenze(tmp_path: Path, arbeiter: Any) -> None:
 
 def test_o27_host_pruefung(tmp_path: Path, arbeiter: Any) -> None:
     client = _client(tmp_path, arbeiter, allowed_hosts=("testserver",))
-    assert client.get("/gesundheit").status_code == 200
-    fremd = client.get("/gesundheit", headers={"Host": "evil.example"})
+    assert client.get("/health").status_code == 200
+    fremd = client.get("/health", headers={"Host": "evil.example"})
     assert fremd.status_code == 421
 
 

@@ -21,9 +21,9 @@ Anfrageobjekt erkennt — ein echter Fehler, gefunden durch die Tests, behoben d
 
 | Anforderung | Prüfung | Ergebnis |
 |---|---|---|
-| O23 | `/openapi.json` kennt genau `/gesundheit`, `/farm/agenten`, `/auftrag`, `/auftrag/{run_id}`; keine Route zu einem Arbeiter | grün |
+| O23 | `/openapi.json` kennt genau `/health`, `/farm/agenten`, `/auftrag`, `/auftrag/{run_id}`; keine Route zu einem Arbeiter | grün |
 | O23 | `/farm/agenten` liest nur die Datei, der Token steht nicht in der Antwort | grün |
-| O24 | ohne Token 401 auf allen Pfaden außer `/gesundheit`; `sub` nur aus `api.jwt_subjects` | grün |
+| O24 | ohne Token 401 auf allen Pfaden außer `/health`; `sub` nur aus `api.jwt_subjects` | grün |
 | O25 | `warte: true` liefert `status: fertig` mit dem zusammengesetzten Ergebnis; `warte: false` liefert `run_id` und `angenommen`; leerer Auftrag → 422 | grün |
 | O26 | Zustand über `/auftrag/{run_id}`; unbekannte Kennung → 404 `unbekannt`; falsche Form → 422 | grün |
 | O27 | Fehler haben die Form `{error:{message,type,code}}`; fremder `Host` → 421 | grün |
@@ -36,6 +36,9 @@ Anfrageobjekt erkennt — ein echter Fehler, gefunden durch die Tests, behoben d
 | O43 | Fehler im Lauf erscheint als `fehler`-Ereignis nach dem ersten Byte, Statuscode bleibt 200 | grün |
 | O45 | `strom: true` zusammen mit `warte: true` → 422 | grün |
 | O06/O23 | `farm agents` listet das Verzeichnis ohne Token | grün |
+
+Ein Nachtrag: Der Pfad hieß zuerst `/gesundheit` und heißt seit Franks Entscheidung `/health`
+(E16) — der übliche Name bei FastAPI-Anwendungen, den Prüfer und Container-Checks erwarten.
 
 ## 4. GAUNTLET
 

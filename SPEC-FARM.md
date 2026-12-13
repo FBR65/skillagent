@@ -1,6 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 9 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 10 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
 (`evidence/OST4.md`). OST5 und OST6 sind offen.
@@ -194,8 +194,8 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| O23 | `skillagent farm serve --http` startet FastAPI auf einem Port. Pfade: `POST /auftrag`, `GET /auftrag/{run_id}`, `GET /gesundheit`, `GET /farm/agenten`. **Keine** Route führt zu einem Arbeiter; `GET /farm/agenten` liest nur das Verzeichnis und ruft keinen Arbeiter auf | OST4 |
-| O24 | Jede Anfrage außer `GET /gesundheit` verlangt einen gültigen `Bearer`-Token (HS256, `sub`, `exp`), sonst 401 ohne Angabe des Grundes. `alg: none` und fremde Verfahren werden abgelehnt. `api.jwt_subjects` ist optional: leer erlaubt jedes gültige Token des Geheimnisses (Vorgabe), gefüllt nur die genannten `sub`-Werte | OST4 |
+| O23 | `skillagent farm serve --http` startet FastAPI auf einem Port. Pfade: `POST /auftrag`, `GET /auftrag/{run_id}`, `GET /health`, `GET /farm/agenten`. **Keine** Route führt zu einem Arbeiter; `GET /farm/agenten` liest nur das Verzeichnis und ruft keinen Arbeiter auf | OST4 |
+| O24 | Jede Anfrage außer `GET /health` verlangt einen gültigen `Bearer`-Token (HS256, `sub`, `exp`), sonst 401 ohne Angabe des Grundes. `alg: none` und fremde Verfahren werden abgelehnt. `api.jwt_subjects` ist optional: leer erlaubt jedes gültige Token des Geheimnisses (Vorgabe), gefüllt nur die genannten `sub`-Werte | OST4 |
 | O25 | `POST /auftrag` mit `{"auftrag": "…", "warte": true oder false}`: `warte=true` antwortet mit dem Ergebnis, sobald der Auftrag endet, höchstens aber nach `farm.total_budget_s` (die Frist aus O29 gilt, nicht eine längere). `warte=false` antwortet sofort mit `{"run_id": …}` und Status `angenommen`. Leerer Auftrag → 422 mit deutschem Text | OST4 |
 | O26 | `GET /auftrag/{run_id}` liefert `{"run_id", "status", "ergebnis"}`; `status` ist `laeuft`, `fertig` oder `fehler`. Unbekannte Kennung → 404 mit `code: "unbekannt"`; eine gültige Kennung, deren Lauf nach `farm.keep_runs` aufgeräumt wurde, → 404 mit `code: "aufgeraeumt"` und deutschem Hinweis. Kennungen werden auf `[0-9a-f]{12}` geprüft, alles andere → 422 | OST4 |
 | O27 | Fehler kommen im JSON-Format `{"error": {"message", "type", "code"}}`, deutsche Texte; `Host`-Prüfung wie `SPEC.md` R88 → 421 bei fremdem Host | OST4 |
@@ -287,6 +287,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E13 | 2026-12-11 | OST3 ist gebaut und belegt: Ablage je Auftrag, `run_id` im `tools.log`, Aufbewahrung nach jedem Lauf (`evidence/OST3.md`) | §6.5, §11 — Beleg, wörtlich: „OST3 Freigabe" |
 | E14 | 2026-12-11 | Die Wiederholungssperre speichert das Ergebnis und hat eine Haltbarkeitsfrist `farm.run_keep_s` (7 Tage); Einträge werden nicht am Laufende gelöscht, weil ein verlorener Rückweg sonst doppelt rechnet | §5, O15, ORIS2 — Beleg, wörtlich: „Ergebnis mitspeichern und Haltbarkeitsfrist" |
 | E15 | 2026-12-11 | OST4 ist gebaut und belegt: vier Pfade, JWT, Strom, Fehlerform, `farm serve/token/agents`; O44 ist gebaut, aber ohne Test (`evidence/OST4.md` §5) | §6.4, §6.6, §11 — Beleg, wörtlich: „Freigabe OST4" |
+| E16 | 2026-12-11 | Der Gesundheitspfad heißt `/health` statt `/gesundheit`: das ist der übliche Name bei FastAPI-Anwendungen und passt zu Prüfern und Container-Checks | O23, O24 — Beleg, wörtlich: „Ändere auf /health, da dass dem Standard einer FastAPI entspricht" |
 
 ### 10.2 Offen
 
@@ -355,6 +356,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 10 | 2026-12-11 | Gesundheitspfad auf `/health` umbenannt (E16) |
 | 9 | 2026-12-11 | OST4 gebaut und belegt (E15); O44 gebaut, Test fehlt und ist benannt |
 | 8 | 2026-12-11 | O15 geändert (E14): Eintrag mit Ergebnis, Antwort aus dem Eintrag, Frist `farm.run_keep_s`; §5 und ORIS2 nachgezogen |
 | 7 | 2026-12-11 | OST3 gebaut und belegt (E13) |

@@ -187,9 +187,9 @@ def create_app(
             return None, JSONResponse(inhalt, status_code=code)
         return sub, None
 
-    @app.get("/gesundheit")
-    def gesundheit() -> dict[str, Any]:
-        """Ohne Token erreichbar (O24)."""
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        """Ohne Token erreichbar (O23, O24)."""
         return {"status": "ok"}
 
     @app.get("/farm/agenten")
