@@ -17,6 +17,33 @@ from skillagent.wiki import Wiki
 
 SKILL_HINT_TEMPLATE = "Verfügbare Skills: {namen} (skill_load holt den vollen Text)."
 
+FORMAT_NACHFRAGE = (
+    "Deine Antwort enthält die Abschnitte {namen} nicht. "
+    "Antworte erneut und führe jeden dieser Abschnitte als eigene Überschrift."
+)
+"""Genau eine Nachforderung je Lauf, wenn Pflichtabschnitte fehlen (R153)."""
+
+
+def _hat_abschnitt(antwort: str, name: str) -> bool:
+    """Prüfe, ob der Name als eigene Überschrift in der Antwort steht (R153)."""
+    for zeile in antwort.splitlines():
+        roh = zeile.strip().strip("*_# ").rstrip(":").strip()
+        if roh.casefold() == name.casefold():
+            return True
+    return False
+
+
+def _geladener_name(argumente: str) -> list[str]:
+    """Lies den Skill-Namen aus den Argumenten eines `skill_load`-Aufrufs (R153) aus."""
+    try:
+        daten = json.loads(argumente or "{}")
+    except json.JSONDecodeError:
+        return []
+    if isinstance(daten, dict) and isinstance(daten.get("name"), str):
+        return [daten["name"]]
+    return []
+
+
 ROLE_TEXT = (
     "Du bist ein kleiner Agent. Beantworte Fragen mit den Werkzeugen, die dir zur "
     "Verfügung stehen. Fragen zu Notizen beantwortest du über list_notes und danach "
@@ -103,12 +130,14 @@ class Agent:
         self.store.append(self.session, message)
 
     def ask(self, question: str) -> Answer:
-        """Run the loop until the model stops or `max_turns` is reached (R18, R19)."""
+        """Run the loop until the model stops or `max_turns` is reached (R18, R19, R153)."""
         if self.skills is not None:
             treffer = self.skills.hint(question)
             self.skill_hint = (
                 SKILL_HINT_TEMPLATE.format(namen=", ".join(treffer)) if treffer else ""
             )
+        geladen: list[str] = []
+        nachgefordert = False
         self._remember({"role": "user", "content": question})
         for _schritt in range(self.config.max_turns):
             antwort = self.client.complete(self.messages(), self.registry.specs())
@@ -125,6 +154,18 @@ class Agent:
             self._remember(assistant)
 
             if not antwort.tool_calls:
+                fehlend = self._fehlende_abschnitte(antwort.content, geladen)
+                if fehlend and not nachgefordert:
+                    nachgefordert = True
+                    self._remember(
+                        {
+                            "role": "user",
+                            "content": FORMAT_NACHFRAGE.format(namen=", ".join(fehlend)),
+                        }  # noqa: E501
+                    )
+                    continue
+                if fehlend:
+                    self.store.append(self.session, {"role": "meta", "format_fehlt": fehlend})
                 return Answer(text=antwort.content, stop_reason="stop")
 
             for call in antwort.tool_calls:
@@ -138,6 +179,8 @@ class Agent:
                     ok=not ergebnis.is_error,
                     ms=ms,
                 )
+                if call.name == "skill_load" and not ergebnis.is_error:
+                    geladen.extend(_geladener_name(call.arguments))
                 self._remember(
                     {
                         "role": "tool",
@@ -150,6 +193,20 @@ class Agent:
             f"Die Frage braucht mehr Schritte als erlaubt.",
             stop_reason="max_turns",
         )
+
+    def _fehlende_abschnitte(self, antwort: str, geladen: list[str]) -> list[str]:
+        """Pflichtabschnitte der geladenen Skills, die als Überschrift fehlen (R153)."""
+        if self.skills is None or not geladen:
+            return []
+        pflicht: list[str] = []
+        for name in geladen:
+            try:
+                pflicht.extend(self.skills.required_sections(name))
+            except KeyError:
+                continue
+        if not pflicht:
+            return []
+        return [abschnitt for abschnitt in pflicht if not _hat_abschnitt(antwort, abschnitt)]
 
     def ask_stream(
         self,

@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 35 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
-ST8 ist gebaut: R95–R111 (Streaming) mit `evidence/ST8.md`, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`. **ST9 und ST10 sind ebenfalls gebaut, belegt und gepusht:** Sandbox-Ausführung mit `evidence/ST9.md` (Echtlauf im Container, 75 von 75 Mutanten, 411 Tests) und MCP-Konformität mit `evidence/ST10.md` (Matrix gegen vier echte Server, 86 von 86 Mutanten, 441 Tests). Stand: Commit `6cb956d` auf `origin/master`. Auf Profil `local` lief der Echtlauf als `search_notes` → `read_note`; R58 ist damit auf `local` im Werkzeugnamen nicht wörtlich erfüllt, auf `cloud` dagegen mit `list_notes` → `memory_search` → `read_note` (`evidence/ST-G.md`). Offen ist die Abnahme durch Frank sowie ST11 (R148–R152, noch nicht gebaut).
+Status: Revision 36 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+ST8 ist gebaut: R95–R111 (Streaming) mit `evidence/ST8.md`, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`. **ST9 und ST10 sind ebenfalls gebaut, belegt und gepusht:** Sandbox-Ausführung mit `evidence/ST9.md` (Echtlauf im Container, 75 von 75 Mutanten, 411 Tests) und MCP-Konformität mit `evidence/ST10.md` (Matrix gegen vier echte Server, 86 von 86 Mutanten, 441 Tests). Stand: Commit `6cb956d` auf `origin/master`. Auf Profil `local` lief der Echtlauf als `search_notes` → `read_note`; R58 ist damit auf `local` im Werkzeugnamen nicht wörtlich erfüllt, auf `cloud` dagegen mit `list_notes` → `memory_search` → `read_note` (`evidence/ST-G.md`). Offen ist die Abnahme durch Frank. ST11 (R148–R153) ist gebaut und belegt (`evidence/ST11.md`).
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 35 (§0 erklärt das ganze System in einfacher Sprache; §6.18 erklärt Stufe 11)
+Revision: 36 (§0 erklärt das ganze System in einfacher Sprache; §6.18 erklärt Stufe 11; R153 prüft die Pflichtabschnitte)
 
 ## 0. In einfacher Sprache: was das System tut
 
@@ -493,6 +493,7 @@ in R28) und den toleranten Leser nach der Agent-Skills-Spezifikation (nur `name`
 | R150 | `skill_load(name, full=true)` liefert den vollen Text. Die Kurzfassung ändert R33 nicht: ein zweiter Aufruf ohne `full` antwortet „bereits geladen"; `full` nach einer Kurzfassung liefert den Volltext genau einmal, ein zweiter `full`-Aufruf derselben Sitzung antwortet „bereits geladen" | ST11 |
 | R151 | Ein Skill ohne die Abschnitte `When to use` oder `Output format` (Agent-Skills-Leser, R112–R117) bekommt eine Kurzfassung aus Kopfzeile, Beschreibung und der Zeile „kein Output format angegeben"; kein Fehler, keine Warnung | ST11 |
 | R152 | Echtlauf der Abnahme: ein Lauf mit den beiden Referenz-Skills liefert eine Antwort unter 1200 Zeichen, die die Abschnitte aus `Output format` enthält („Übersetzung" und „Wortlaut" beziehungsweise „Bedingungen", „Probe" und „Lösung"); gemessen an der Zeichenzahl der Antwort im Sitzungs-JSONL, und die Werkzeugspur des Laufs bleibt unverändert | ST11 |
+| R153 | **Pflichtabschnitte werden geprüft, nicht erbeten:** Enthält der Abschnitt `Output format` eines in dieser Sitzung geladenen Skills Namen in Anführungszeichen, und fehlt einer davon in der Endantwort als eigene Überschrift (Zeile, die nach Entfernen von `*`, `#`, Leerzeichen und einem Doppelpunkt genau den Namen ergibt), dann schickt der Agent **genau eine** Nachricht nach: „Deine Antwort enthält die Abschnitte {Namen} nicht. Antworte erneut und führe jeden dieser Abschnitte als eigene Überschrift." Der Lauf endet danach mit `stop_reason="stop"`, auch wenn die Abschnitte weiter fehlen; die verbleibende Abweichung steht als `format_fehlt`-Eintrag in der Sitzung. Eine zweite Nachforderung gibt es nicht. Test: Skript-Modellantwort ohne Abschnitte, danach mit — zwei Modellaufrufe, der zweite Prompt nennt die fehlenden Namen; eine konforme Antwort erzeugt keinen zweiten Aufruf | ST11 |
 
 ### 6.7 MCP-Client
 
@@ -851,7 +852,7 @@ Jede Stufe beginnt mit RED: Tests schreiben, fehlschlagen sehen, dann bauen — 
 | ST8 | Streaming: Strom im Modell-Client, SSE in Fassade **und** `/chat` (mit Werkzeugereignissen), Lebenszeichen auf allen drei SSE-Wegen, Frist, Last, Fehler im Strom, Abbruch durch den Client, Messung bis zum ersten Byte — **einschließlich der Nachbesserungen aus ST7**: eindeutige Sitzungsschlüssel (R108), Wiki-Schreibsperre (R109), begrenzte Warteschlange (R110), Interop-Nachweis mit `a2a --stream` (R111), zweiter Skill-Leser nach der Agent-Skills-Spezifikation (R112–R117) | R95–R117 | etwa 13 h für 23 Anforderungen — der zweite Skill-Leser kam nach der ersten Freigabe hinzu (E15); R95–R111 und R112–R117 sind beide gebaut und belegt |
 | ST9 | Sandbox-Ausführung (`run_skill_script`), Grenzen, Freigabe, Protokoll, `skillagent doctor`, `agent.toml` und drei Beispiele, Ausgabeordner je Sitzung mit Übernahme | R118–R126, R134–R143 | etwa 17 h für 19 Anforderungen |
 | ST10 | MCP-Konformität: Transporte, Anmeldung, Fähigkeiten, Versionen, Sitzungen, Matrix gegen echte Server | R127–R133 | etwa 18 h für 7 Anforderungen |
-| ST11 | Ausgabeform: Prompt-Regel gegen das Wiedergeben von Skill-Texten, Kurzfassung in `skill_load`, Volltext über `full`, Agent-Skills ohne `Output format`, Echtlauf als Abnahme | R148–R152 | etwa 2 h für 5 Anforderungen |
+| ST11 | Ausgabeform: Prompt-Regel gegen das Wiedergeben von Skill-Texten, Kurzfassung in `skill_load`, Volltext über `full`, Agent-Skills ohne `Output format`, Prüfung der Pflichtabschnitte mit einer Nachforderung, Echtlauf als Abnahme — **gebaut und belegt** (`evidence/ST11.md`) | R148–R153 | etwa 3 h für 6 Anforderungen |
 | G | GAUNTLET, EVIDENCE, README, Echtlauf auf beiden Profilen | R58, R69 | etwa 2 h |
 
 Die Stunden sind Schätzungen ohne Messgrundlage. Die Zusage „nach ST1 wird neu geschätzt" ist
@@ -979,6 +980,7 @@ Stille ist keine Freigabe.
 | 34 | 2026-12-11 | §6.18 ergänzt: Was ST11 ändert, in einfacher Sprache — gemessene Zahlen des Laufs `raetsel-fr-2`, Vorher/Nachher-Tabelle, Ablauf, Grenzen, Abnahme. Keine Anforderung geändert. Auslöser: Franks Satz „nichts von dem wirklich erklärt was passiert … nicht für einen Menschen" |
 | 35 | 2026-12-11 | §0 „In einfacher Sprache" ergänzt: was das System ist, wie ein Lauf abläuft, was die Teile tun, was es nicht tut, wie die Stufen zusammenhängen. Keine Anforderung geändert. Auslöser: Franks „Komplett!" auf die Frage, ob nur die neue Stelle oder das ganze Dokument verständlich werden soll |
 | 36 | 2026-12-11 | E20 mit Nachtrag: die drei Blaupausen-Konfigurationen aus R137 sind zurückgeholt (`examples/configs/notizen.toml`, `skill-runner.toml`, `doku-assistent.toml`); R152 bleibt als Kriterium unverändert, zwei weitere Echtläufe gemessen (`raetsel-fr-3`, `raetsel-fr-4`). Auslöser: „Ja, hol sie zurück" und „Kriterium bleibt erstmal. Messe trotzdem" |
+| 37 | 2026-12-11 | R153 eingeführt und ST11 gebaut: der Agent prüft die Pflichtabschnitte aus `Output format` und fordert genau einmal nach. Beleg: Echtlauf `raetsel-fr-13` mit 557 Zeichen und fünf von fünf Abschnitten (`evidence/ST11.md`). Auslöser: „Setze 1 um" |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.

@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from skillagent.format_check import namen_aus_format
 from skillagent.tools import Tool, tool
 
 REQUIRED_SECTIONS: tuple[str, ...] = (
@@ -402,6 +403,11 @@ class SkillLibrary:
         if skill.dangerous or skill.requires_review:
             return f"{WARNING_PREFIX}\n\n{text}"
         return text
+
+    def required_sections(self, name: str) -> list[str]:
+        """Namen aus `Output format`, die die Antwort als Überschrift tragen muss (R153)."""
+        skill = self._skills[name]
+        return namen_aus_format(skill.sections.get("Output format", ""))
 
     def short_text(self, name: str) -> str:
         """Kurzfassung für `skill_load`: Kopf, Ausgabeabschnitte, Hinweis, Schluss (R149–R151)."""
