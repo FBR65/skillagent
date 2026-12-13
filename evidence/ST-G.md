@@ -62,7 +62,7 @@ Schema, beide liefern dasselbe Ergebnis. R58 im Wortlaut „über `list_notes`�
 
 | Schicht | Befehl | Ergebnis |
 |---|---|---|
-| Testlauf | `uv run pytest -q` | **342 passed**, 1 skipped, 4 deselected |
+| Testlauf | `uv run pytest -q` | **342 passed**, 1 skipped, 4 deselected. Der eine Skip ist `tests/test_a2a.py::test_r66_interop_with_the_official_client` — Grund: `a2a`-CLI nicht installiert (R66 a). Später kam mit Stufe 8 ein zweiter Skip derselben Ursache hinzu (R111, `tests/test_stream.py`), deshalb meldet der heutige Lauf 2 skipped bei 470 Tests; die Differenz ist der Test aus Stufe 8, nicht ein anderer Grund |
 | Testgesundheit | dreimal derselbe Lauf | dreimal 342 passed, gleiche Zahl (nach dem Beseitigen einer Störung, siehe unten) |
 | Typen | `uv run mypy --strict src` | 0 Fehler, 17 Dateien |
 | Lint | `uv run ruff check .` | 0 Befunde |

@@ -15,7 +15,7 @@ Stand: Revision 20. Bau: `src/skillagent/llm.py` (Strom), `loop.py` (`ask_stream
 | R99 | Fehler nach dem ersten Byte als Ereignis, vorher als Statuscode | `test_r99_error_after_first_byte_ends_the_stream`, `test_r107_stream_without_token_is_rejected_before_opening` |
 | R100 | Abbruch endet beim nächsten Zugsende | `test_r100_client_abort_ends_the_run_at_the_next_turn`, `test_st8_abort_inside_the_worker_stops_sending` |
 | R101 | Der JSON-Weg bleibt unverändert | `test_r101_json_path_unchanged` |
-| R102 | Erstes Lebenszeichen innerhalb `api.stream_ping_s` gemessen | `test_r97_chat_stream_sends_pings_while_the_model_is_silent` (misst die Dauer bis zum Ende und die Lage des Pings) |
+| R102 | Erstes Lebenszeichen innerhalb `api.stream_ping_s` gemessen | `test_r97_chat_stream_sends_pings_while_the_model_is_silent` (misst die Dauer bis zum Ende und die Lage des Pings) **und** der Echtlauf vom 2026-12-11 gegen ein 35 s stummes Modell: erstes Byte 0,00 s, Lebenszeichen bei 15,00 s und 30,01 s (§ Grenzen) |
 | R103 | Last: 429 mit `Retry-After` je Weg | `test_r110_queue_limits_waiters`, `test_r110_full_queue_is_429_with_retry_after`, `test_st8_429_on_the_facade_carries_retry_after` |
 | R104 | Katalog `/chat`: `start`, `token`, `werkzeug`, `ende`, `[DONE]` | `test_r104_chat_stream_catalog_order` |
 | R105 | Werkzeugereignisse mit Phase und Erfolg | `test_r105_tool_events_are_visible` |
@@ -30,7 +30,7 @@ Stand: Revision 20. Bau: `src/skillagent/llm.py` (Strom), `loop.py` (`ask_stream
 
 ```
 uv run pytest -q --cov=skillagent
-342 passed, 2 skipped, 4 deselected   Coverage 100 % (2171 Anweisungen)
+342 passed, 2 skipped, 4 deselected   Coverage 100 % (2171 Anweisungen). Die zwei Skips: `tests/test_a2a.py::test_r66_interop_with_the_official_client` (R66 a) und `tests/test_stream.py::test_r111_a2a_stream_interop_needs_the_official_client` (R111) — beide mit demselben Grund: `a2a`-CLI nicht installiert
 uv run mypy --strict src             Success: no issues found in 17 source files
 uv run ruff check .                  All checks passed!
 ```
@@ -114,6 +114,22 @@ getötet; vorher lief er in die Zeitgrenze und zog den ganzen Prüfstand mit.
 
 ## Grenzen
 
+- **R102, jetzt mit Zahl gemessen (2026-12-11).** Aufbau: ein stummer OpenAI-kompatibler
+  Modellserver (`stub_model.py`, wartet 35 s vor dem ersten Zeichen), `skillagent serve --http`
+  mit `api.stream_ping_s = 15`, Abruf über `POST /chat` mit `stream: true`.
+
+  | Messgröße | Soll | Gemessen |
+  |---|---|---|
+  | Kopfzeilen beim Client | sofort | 0,00 s |
+  | Erstes Byte (`typ: start`) | sofort | 0,00 s |
+  | Erstes Lebenszeichen | ≤ 15 s nach dem ersten Byte | 15,00 s |
+  | Zweites Lebenszeichen | Abstand ≤ 15 s | 30,01 s (Abstand 15,01 s) |
+
+  Damit ist die Obergrenze aus R102 eingehalten und gemessen, nicht nur getestet. Das Modell
+  schwieg 35 s; die beiden Pings kamen bei 15,0 s und 30,0 s.
+- **Der Fall „hinter einem puffernden Proxy" ist weiterhin nicht gemessen.** R102 verlangt
+  zusätzlich, dass Textstücke dort einzeln ankommen; dafür fehlt ein echter Proxy im Prüfstand.
+  Offen, nicht behauptet.
 - **R111 ist nicht belegt.** Ohne den offiziellen `a2a`-Client ist „der Strom verträgt die
   Lebenszeichen" nur gegen den eigenen Client geprüft. RIS22 bleibt offen.
 - **Ströme laufen in einem Faden je Anfrage.** Bei vielen offenen Strömen wächst die Zahl der
