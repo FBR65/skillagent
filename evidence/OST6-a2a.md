@@ -65,3 +65,50 @@ Er hat also selbst gelöst statt zu delegieren. Die Mechanik ist auf beiden Seit
   delegiere ihn, ohne zu übersetzen") fehlt; ob das 4B-Modell dann delegiert, ist ungemessen.
 - **Kein Token zwischen Arbeitern.** Die `peers`-Liste ist die Zulassung; für Rechner außerhalb
   von `127.0.0.1` gilt ORIS10 (https und `allow_remote`), geprüft ist das nicht.
+
+
+## 5. Dasselbe mit glm-5.3-flash (Ollama Cloud)
+
+Zwei zusätzliche Arbeiter, gleiche Skills, gleiche Bauart, andere Ports und Modell:
+`ueb-glm` auf `127.0.0.1:8821`, `rae-glm` auf `127.0.0.1:8822`, je `peers` auf den anderen.
+
+### Richtung `ueb-glm` → `rae-glm`: geht, und das Ergebnis wird übernommen
+
+```
+mem-ueb-glm/tools.log, Sitzung 9ffab234:
+  skill_load  uebersetzen-franzoesisch                     ok      0 ms
+  a2a_send    an http://127.0.0.1:8822                     ok   1843 ms
+```
+
+Antwort des Übersetzers enthält die Lösung des anderen Arbeiters:
+
+> # Übersetzung … # Wortlaut … Zum Abschluss noch das Ergebnis des Arbeiters unter
+> http://127.0.0.1:8822 … # Lösung des Arbeiters — **Lösung: 36**
+
+Damit ist genau die Lücke geschlossen, die Nemotron offen ließ: der Aufruf **und** die
+Übernahme. Nebenbei griff die Formatprüfung: der erste Versuch ließ „Übersetzung"/„Wortlaut"
+weg, das System forderte einmal nach, danach standen beide Abschnitte.
+
+### Richtung `rae-glm` → `ueb-glm`: geht auch
+
+```
+mem-rae-glm/tools.log, Sitzung 947aa253:
+  a2a_send    an http://127.0.0.1:8821                     ok   3580 ms
+```
+
+Der Rätsel-Arbeiter ließ übersetzen und antwortete mit Übersetzung und Lösung (36). Der
+Übersetzer-Arbeiter hat die Aufgabe angenommen (Sitzung `c1c01224`).
+
+**Auffällig:** diese Antwort kam auf **Englisch** („Here is the translation … The answer is 36"),
+der Auftrag war deutsch. Kein Fehler des Wegs, aber ein Sprachwechsel, den man im Betrieb sehen
+muss.
+
+## 6. Vergleich der beiden Modelle auf demselben Weg
+
+| Modell | Richtung 1 (Übersetzer → Rätsel) | Ergebnis übernommen | Richtung 2 (Rätsel → Übersetzer) |
+|---|---|---|---|
+| Nemotron-3.5-Bolt-E4B | `a2a_send` ok, 4,7 s | **nein** | **nicht ausgelöst**, selbst gelöst |
+| glm-5.3-flash | `a2a_send` ok, 1,8 s | **ja** | **ja**, 3,6 s |
+
+Der Weg Arbeiter → Arbeiter ist bei beiden Modellen offen (gleiches Werkzeug, gleiche
+`peers`-Liste). Ob er genutzt und das Ergebnis eingebaut wird, hängt am Modell.

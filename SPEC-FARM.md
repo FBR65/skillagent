@@ -1,6 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 17 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 18 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
 (`evidence/OST4.md`); OST5 ist gebaut und belegt (`evidence/OST5.md`); OST6 ist gelaufen (`evidence/OST6.md`), die Grenze des Modells ist benannt.
@@ -295,6 +295,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E21 | 2026-12-11 | `--farm` lädt den Orchestrator-Skill vorab: Kurztext im Systemprompt, Formprüfung ohne `skill_load`. Gemessen: beide Modelle halten die vier Abschnitte; Nemotron erfindet dabei einen Teil, der nie lief | O19, O32, §6.7 — Beleg, wörtlich: „Ja, ich dachte der wäre längst erfolgt.“ |
 | E22 | 2026-12-11 | Auftrag, Teile und Lücken baut der Code aus der Ablage, das Modell liefert nur Ergebnis; falsche Behauptungen erscheinen als Lücke. Gemessen: Nemotron erfindet raetsel ok, die Nachbereitung führt es als Lücke | O19, §6.7 — Beleg, wörtlich: „Ja“ auf die Frage „Soll ich das bauen?“ |
 | E23 | 2026-12-11 | Arbeiter zu Arbeiter über `a2a_send` ist erlaubt und geprüft: der Übersetzer hat den Rätsel-Arbeiter direkt beauftragt (4,7 s, Aufgabe abgeschlossen). Im Farmbetrieb bleibt `a2a_send` aus dem Werkzeugsatz | §12, O2A — Beleg, wörtlich: „Jetzt noch ein Test, zwischen den Arbeitern sollte ja a2asend gehen, ohne Orchestrator“ |
+| E24 | 2026-12-11 | Derselbe Arbeiter-zu-Arbeiter-Weg mit glm-5.3-flash: beide Richtungen gehen (1,8 s und 3,6 s), das Ergebnis wird übernommen; bei Nemotron nur eine Richtung und ohne Übernahme | §12, O2A, E23 — Beleg, wörtlich: „Prüfe dasselbe mit glm 5.3“ |
 
 ### 10.2 Offen
 
@@ -363,6 +364,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 18 | 2026-12-11 | Arbeiter-zu-Arbeiter mit glm-5.3-flash: beide Richtungen (E24) |
 | 17 | 2026-12-11 | Arbeiter-zu-Arbeiter gemessen (E23); nur eine Richtung, Grenze benannt |
 | 16 | 2026-12-11 | E22: Form aus dem Code, Erfindungen als Lücke; drei Nachläufe |
 | 15 | 2026-12-11 | Vorladen als E21: zwei Nachläufe (Nemotron, glm), Form hält bei beiden, Nemotron erfindet einen Teil |
