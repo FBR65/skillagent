@@ -1,0 +1,320 @@
+"""OST2 (O08–O19): Teile verteilen, Fristen, Ausfallregel, Marker, Ergebnisvertrag."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from skillagent.farm import FarmRegistry
+
+MARKER = re.compile(r"^\[farm:run=([0-9a-f]{12});depth=(\d+);seq=(\d+)\]$")
+STATUS = ("ok", "format_fehlt", "nicht erreichbar", "zeitueberschreitung", "fehler")
+
+
+class FarmDispatchError(Exception):
+    """Ein Aufruf ist unzulässig (O08, O14)."""
+
+
+@dataclass(frozen=True)
+class Teil:
+    """Ein Teil des Auftrags (O08)."""
+
+    agent: str
+    auftrag: str
+    seq: int = 0
+
+
+@dataclass
+class TeilErgebnis:
+    """Ergebnis eines Teils (O13)."""
+
+    agent: str
+    status: str
+    text: str = ""
+    ms: int = 0
+    nachforderungen: int = 0
+    fehlende: list[str] = field(default_factory=list)
+    url: str = ""
+
+    def als_dict(self) -> dict[str, Any]:
+        """Form für `teile.jsonl` und das Gesamtergebnis."""
+        return {
+            "agent": self.agent,
+            "status": self.status,
+            "text": self.text,
+            "ms": self.ms,
+            "nachforderungen": self.nachforderungen,
+            "fehlende": self.fehlende,
+            "url": self.url,
+        }
+
+
+def baue_marker(run_id: str, depth: int, seq: int) -> str:
+    """Die Markerzeile, die `farm_dispatch` vor den Auftragstext setzt (O16)."""
+    return f"[farm:run={run_id};depth={depth};seq={seq}]"
+
+
+def lies_marker(text: str) -> tuple[tuple[str, int, int] | None, str, str | None]:
+    """Zerlege `[farm:…]`-Zeile, Text und Fehlergrund (O16)."""
+    zeilen = text.split("\n", 1)
+    kopf = zeilen[0].strip()
+    rest = zeilen[1] if len(zeilen) > 1 else ""
+    if not kopf.startswith("[farm:"):
+        return None, text, None
+    treffer = MARKER.match(kopf)
+    if treffer is None:
+        return None, rest, f"Marker unbrauchbar: {kopf!r}"
+    return (treffer.group(1), int(treffer.group(2)), int(treffer.group(3))), rest, None
+
+
+class RunStore:
+    """Dauerhafte Wiederholungssperre je (run_id, seq) (O15)."""
+
+    def __init__(self, pfad: Path) -> None:
+        """Merke den Pfad der Datei."""
+        self.pfad = pfad
+
+    def _zeilen(self) -> list[str]:
+        if not self.pfad.exists():
+            return []
+        return [z for z in self.pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+
+    def schon_bearbeitet(self, run_id: str, seq: int) -> bool:
+        """Prüfe, ob das Paar schon in der Datei steht."""
+        schluessel = f"{run_id}:{seq}"
+        return any(json.loads(z).get("paar") == schluessel for z in self._zeilen())
+
+    def merke(self, run_id: str, seq: int) -> None:
+        """Trage das Paar beim Empfang ein (O15)."""
+        self.pfad.parent.mkdir(parents=True, exist_ok=True)
+        with self.pfad.open("a", encoding="utf-8") as datei:
+            datei.write(json.dumps({"paar": f"{run_id}:{seq}", "zeit": time.time()}) + "\n")
+
+    def kuerze(self, grenze: int) -> int:
+        """Entferne die ältesten Zeilen über der Grenze; liefere die Zahl (O15)."""
+        zeilen = self._zeilen()
+        if len(zeilen) <= grenze:
+            return 0
+        rest = zeilen[-grenze:]
+        self.pfad.write_text("\n".join(rest) + "\n", encoding="utf-8")
+        return len(zeilen) - len(rest)
+
+
+class FarmDispatcher:
+    """Verteilt Teile parallel, hält Fristen und prüft die Ergebnisse (O08–O19)."""
+
+    def __init__(
+        self,
+        registry: FarmRegistry,
+        *,
+        part_timeout_s: float = 120.0,
+        total_budget_s: float = 240.0,
+        max_parts: int = 8,
+        abschnitte: Callable[[str], list[str]] | None = None,
+        sender: Callable[[str, str, float], str] | None = None,
+    ) -> None:
+        """Nimm Verzeichnis, Grenzen und die beiden austauschbaren Teile."""
+        self.registry = registry
+        self.part_timeout_s = part_timeout_s
+        self.total_budget_s = total_budget_s
+        self.max_parts = max_parts
+        self.abschnitte = abschnitte
+        self.sender = sender or _standard_sender(registry)
+
+    def dispatch(self, teile: list[Teil], *, run_id: str, depth: int = 0) -> dict[str, Any]:
+        """Dispatch all parts in parallel and keep every deadline (O08–O14)."""
+        if len(teile) > self.max_parts:
+            raise FarmDispatchError(f"{len(teile)} Teile, erlaubt sind höchstens {self.max_parts}")
+        if depth >= self.registry.max_depth:
+            raise FarmDispatchError(
+                f"Tiefe {depth} erreicht die Grenze {self.registry.max_depth}; kein Aufruf"
+            )
+        bekannt = ", ".join(self.registry.names()) or "keine"
+        for teil in teile:
+            if teil.agent not in self.registry.names():
+                raise FarmDispatchError(f"Unbekannter Arbeiter {teil.agent!r}. Bekannt: {bekannt}")
+            marker, _, _ = lies_marker(teil.auftrag)
+            if marker is not None or teil.auftrag.lstrip().startswith("[farm:"):
+                raise FarmDispatchError(
+                    "Der Auftragstext eines Teils darf keine Markerzeile enthalten; "
+                    "diese setzt farm_dispatch selbst (O16)"
+                )
+
+        ergebnisse: dict[int, TeilErgebnis] = {}
+        faeden: list[threading.Thread] = []
+        start = time.monotonic()
+        for nummer, teil in enumerate(teile):
+            faden = threading.Thread(
+                target=self._arbeite,
+                args=(nummer, teil, run_id, depth, ergebnisse),
+                daemon=True,
+            )
+            faeden.append(faden)
+            faden.start()
+
+        frist = start + self.total_budget_s
+        for faden in faeden:
+            faden.join(max(0.0, frist - time.monotonic()))
+
+        fertig: list[TeilErgebnis] = []
+        for nummer, teil in enumerate(teile):
+            ergebnis = ergebnisse.get(nummer)
+            if ergebnis is None:
+                ergebnis = TeilErgebnis(
+                    agent=teil.agent, status="zeitueberschreitung", url=self._url(teil.agent)
+                )
+            fertig.append(ergebnis)
+        return {
+            "run_id": run_id,
+            "depth": depth,
+            "budget": time.monotonic() >= frist,
+            "dauer_ms": int((time.monotonic() - start) * 1000),
+            "teile": [e.als_dict() for e in fertig],
+        }
+
+    def _url(self, name: str) -> str:
+        try:
+            return self.registry.get(name).url
+        except KeyError:
+            return ""
+
+    def _arbeite(
+        self,
+        nummer: int,
+        teil: Teil,
+        run_id: str,
+        depth: int,
+        ziel: dict[int, TeilErgebnis],
+    ) -> None:
+        """Ein Teil in seinem Faden (O09, O12, O17, O18)."""
+        beginn = time.monotonic()
+        url = self._url(teil.agent)
+        seq = teil.seq or nummer + 1
+        text = f"{baue_marker(run_id, depth + 1, seq)}\n{teil.auftrag}"
+        try:
+            antwort = self.sender(url, text, self.part_timeout_s)
+        except Exception as fehler:  # noqa: BLE001 - jeder Ausfall wird zu einem Status
+            grund = str(fehler)
+            status = "nicht erreichbar" if "erreichbar" in grund.lower() else "fehler"
+            ziel[nummer] = TeilErgebnis(
+                agent=teil.agent,
+                status=status,
+                text=grund,
+                ms=int((time.monotonic() - beginn) * 1000),
+                url=url,
+            )
+            return
+
+        nachforderungen = 0
+        fehlende = self._fehlende(teil.agent, antwort)
+        if fehlende and self.abschnitte is not None:
+            nachforderungen = 1
+            nachtext = (
+                f"{baue_marker(run_id, depth + 1, seq)}\n"
+                f"Deine Antwort enthält die Abschnitte {', '.join(fehlende)} nicht. "
+                f"Antworte erneut und führe jeden dieser Abschnitte als eigene Überschrift."
+            )
+            try:
+                antwort = self.sender(url, nachtext, self.part_timeout_s)
+                fehlende = self._fehlende(teil.agent, antwort)
+            except Exception:  # noqa: BLE001 - die Nachforderung darf den Teil nicht kippen
+                fehlende = fehlende
+        ziel[nummer] = TeilErgebnis(
+            agent=teil.agent,
+            status="ok" if not fehlende else "format_fehlt",
+            text=antwort,
+            ms=int((time.monotonic() - beginn) * 1000),
+            nachforderungen=nachforderungen,
+            fehlende=fehlende,
+            url=url,
+        )
+
+    def _fehlende(self, agent: str, antwort: str) -> list[str]:
+        """Pflichtabschnitte, die in der Antwort fehlen (O17); ohne Korpus keine Prüfung."""
+        if self.abschnitte is None:
+            return []
+        try:
+            pflicht = self.abschnitte(agent)
+        except KeyError:
+            return []
+        return [a for a in pflicht if not _hat_abschnitt(antwort, a)]
+
+
+def _hat_abschnitt(antwort: str, name: str) -> bool:
+    """Prüfe, ob der Name als eigene Überschrift in der Antwort steht."""
+    for zeile in antwort.splitlines():
+        roh = zeile.strip().strip("*_# ").rstrip(":").strip()
+        if roh.casefold() == name.casefold():
+            return True
+    return False
+
+
+def _standard_sender(registry: FarmRegistry) -> Callable[[str, str, float], str]:
+    """Send through the A2A client; the registry is the allowlist (OI2)."""
+    erlaubt = tuple(w.url for w in registry.workers)
+
+    def senden(url: str, text: str, frist: float) -> str:
+        from skillagent.a2a_client import A2AClient
+
+        client = A2AClient(url, peers=erlaubt, timeout=frist)
+        try:
+            return client.send(text).text
+        finally:
+            client.close()
+
+    return senden
+
+
+def empfange_auftrag(text: str, *, store: RunStore, max_depth: int) -> str:
+    """Arbeiterseite: Marker prüfen, Doppelte abweisen, Text freigeben (O15, O16)."""
+    marker, rest, grund = lies_marker(text)
+    if grund is not None:
+        raise FarmDispatchError(grund)
+    if marker is None:
+        return text
+    run_id, depth, seq = marker
+    if depth >= max_depth:
+        raise FarmDispatchError(f"Tiefe {depth} erreicht die Grenze {max_depth}")
+    if store.schon_bearbeitet(run_id, seq):
+        raise FarmDispatchError("schon bearbeitet")
+    store.merke(run_id, seq)
+    return rest
+
+
+def budget_anpassen(total_budget_s: float, run_deadline_s: float) -> tuple[float, str | None]:
+    """O10: das Gesamtbudget bleibt unter der Laufgrenze, sonst halbieren und warnen."""
+    if total_budget_s < run_deadline_s:
+        return total_budget_s, None
+    neu = round(run_deadline_s / 2, 1)
+    return neu, (
+        f"farm.total_budget_s ({total_budget_s:g} s) liegt nicht unter api.run_deadline_s "
+        f"({run_deadline_s:g} s); auf {neu:g} s gesetzt"
+    )
+
+
+def zusammensetzen(auftrag: str, ergebnis: dict[str, Any], zusammenfassung: str = "") -> str:
+    """Baut das Gesamtergebnis mit vier Abschnitten — im Code, nicht im Modell (O19)."""
+    teile: list[dict[str, Any]] = list(ergebnis.get("teile") or [])
+    luecken = [t for t in teile if t.get("status") != "ok"]
+    bloecke = [
+        "## Auftrag",
+        auftrag.strip(),
+        "## Teile",
+        "\n".join(
+            f"- {t.get('agent')}: {t.get('status')} ({t.get('ms')} ms)"
+            + (f" — fehlt: {', '.join(t.get('fehlende') or [])}" if t.get("fehlende") else "")
+            for t in teile
+        )
+        or "keine",
+        "## Ergebnis",
+        zusammenfassung.strip() or "keine Zusammenfassung",
+        "## Lücken",
+        "\n".join(f"- {t.get('agent')}: {t.get('status')}" for t in luecken) or "keine",
+    ]
+    return "\n\n".join(bloecke)
