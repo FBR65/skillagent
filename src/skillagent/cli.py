@@ -86,6 +86,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, help="Port der Farm-Schnittstelle.")
     parser.add_argument("--dry-run", action="store_true", help="Nur zeigen, was gestartet würde.")
     parser.add_argument(
+        "--watch", action="store_true", help="Status alle --interval Sekunden neu zeichnen."
+    )
+    parser.add_argument(
+        "--interval", type=float, help="Sekunden zwischen zwei Bildern (Vorgabe 2)."
+    )
+    parser.add_argument(
         "--arbeiter",
         action="append",
         help="Arbeiterkonfiguration als name=pfad; mehrfach erlaubt.",
@@ -114,6 +120,8 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "state": args.state,
         "port": args.port,
         "dry_run": bool(args.dry_run),
+        "watch": bool(args.watch),
+        "interval": args.interval,
         "arbeiter": list(args.arbeiter or []),
     }
     if args.profile:
@@ -404,8 +412,28 @@ def _farm_command(args: dict[str, Any]) -> int:
             for bericht in aufsicht.stoppe():
                 print(f"{bericht['rolle']:<12} {bericht['name']:<14} {bericht['zustand']}")
             return 0
-        print(aufsicht.status_text(laeufe=zaehle_laeufe(state_dir)))
-        return 0
+        from skillagent.farm_ablage import LaufAblage
+
+        ablage = LaufAblage(state_dir, keep_runs=registry.settings.keep_runs)
+        intervall = float(args.get("interval") or 2.0)
+
+        def bild() -> str:
+            return aufsicht.status_text(
+                laeufe=zaehle_laeufe(state_dir),
+                uebersicht=ablage.uebersicht(still_seit_s=registry.settings.still_seit_s),
+            )
+
+        if not args.get("watch"):
+            print(bild())
+            return 0
+        try:
+            while True:
+                print("\033[2J\033[H", end="")
+                print(bild())
+                time.sleep(max(0.5, intervall))
+        except KeyboardInterrupt:
+            print()
+            return 0
 
     if unterbefehl == "agents":
         from skillagent.farm import farm_agents_text

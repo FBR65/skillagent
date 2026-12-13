@@ -86,7 +86,13 @@ def _auth() -> dict[str, str]:
 def test_o23_vier_pfade_und_keine_arbeiterroute(tmp_path: Path, arbeiter: Any) -> None:
     client = _client(tmp_path, arbeiter)
     pfade = {p for p in client.get("/openapi.json", headers=_auth()).json()["paths"]}
-    assert pfade == {"/health", "/farm/agenten", "/auftrag", "/auftrag/{run_id}"}
+    assert pfade == {
+        "/health",
+        "/farm/agenten",
+        "/farm/laeufe",
+        "/auftrag",
+        "/auftrag/{run_id}",
+    }
 
 
 def test_o24_ohne_token_401_health_frei(tmp_path: Path, arbeiter: Any) -> None:

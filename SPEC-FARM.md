@@ -1,6 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 19 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 20 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
 (`evidence/OST4.md`); OST5 ist gebaut und belegt (`evidence/OST5.md`); OST6 ist gelaufen (`evidence/OST6.md`), die Grenze des Modells ist benannt.
@@ -121,6 +121,7 @@ vorkommen. Gelesen wird sie von Orchestrator und Aufsicht vollständig; ein Arbe
 | `farm.part_timeout_s` | `120` | Zeit für einen Teil (O09) |
 | `farm.total_budget_s` | `240` | Gesamtzeit je Auftrag; darunter bleibt `api.run_deadline_s` (O10) |
 | `farm.max_workers` | `8` | Höchste Zahl der Arbeiter im Verzeichnis (O05) |
+| `farm.still_seit_s` | `300` | Stille in Sekunden, ab der ein Lauf ohne Ergebnis als hängend gilt (O48) |
 | `farm.run_keep_s` | `604800` | Haltbarkeit der Wiederholungssperre je Arbeiter in Sekunden (O15); ältere Einträge fallen beim Start weg |
 | `farm.state_dir` | `./farm-state` | Ablage für Aufträge, Lauf-Kennungen, Protokolle (O20). Der Start gibt den aufgelösten absoluten Pfad aus (wie `SPEC.md` R136) |
 | `api.jwt_secret` | — | wie im Basissystem (R81); leer und `--http` → Fehler |
@@ -203,6 +204,9 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | O29 | Läuft ein Auftrag in `farm.total_budget_s`, endet er mit `status: "fertig"` und dem Vermerk `code: "budget"`; das Ergebnis wird zusammengesetzt und ausgeliefert, jedes noch laufende Teil trägt `zeitueberschreitung` mit dem Vermerk `budget` (O09). Ein Abbruch des Orchestratorlaufs findet **nicht** statt | OST4 |
 | O30 | Ist `api.jwt_secret` leer, endet der Start mit Exitcode 1 und Hinweis auf `SKILLFARM_API_JWT_SECRET` | OST4 |
 | O31 | `skillagent farm token --subject <name> [--ttl <s>]` gibt ein JWT aus, wie `SPEC.md` R86; das Token erscheint nie im Protokoll | OST4 |
+| O46 | `GET /farm/laeufe` liefert die vorhandenen Läufe aus der Ablage, ohne einen Arbeiter anzufassen: je Lauf `run_id`, `auftrag` (gekürzt auf 120 Zeichen), `depth`, `start` (ISO-Zeit), `teile` als Zählung je Zustand, `dauer_ms` (längste Teilzeit), `fertig` (liegt `ergebnis.md`), `still_seit_s` und `haengt` (wahr, wenn keine Datei des Laufs jünger ist als `farm.still_seit_s` und `ergebnis.md` fehlt). Sortierung: jüngster Lauf zuerst. Verlangt `Bearer` wie jeder Pfad außer `/health` | OST5 |
+| O47 | `skillagent farm status --watch [--interval N]` zeigt dieselbe Übersicht als Tabelle im Terminal und zeichnet sie alle N Sekunden neu (Vorgabe 2 s). Ohne `--watch` bleibt es bei einem Bild. Die Tabelle nennt je Lauf: Kennung, Alter, Zustand, Teile je Zustand, Dauer und die Stille | OST5 |
+| O48 | Ein Lauf ohne `ergebnis.md`, dessen jüngste Datei älter ist als `farm.still_seit_s` (Vorgabe 300 s), gilt als hängend; die Übersicht nennt ihn mit `haengt: true` und der Stille in Sekunden. Der Lauf wird **nicht** beendet und **nicht** verändert — die Meldung ist eine Anzeige, keine Aufsicht (Abgrenzung zu O34–O36) | OST5 |
 | O41 | `POST /auftrag` mit `{"auftrag": "…", "strom": true}` antwortet `text/event-stream` (Kopf `Cache-Control: no-cache`, `X-Accel-Buffering: no`). Ereignisse in dieser Reihenfolge: `{"typ":"start","run_id":…}`, beliebig viele `{"typ":"teil","agent":…,"status":…}`, ein `{"typ":"ende","status":…,"ergebnis":…}`, dann `data: [DONE]`. Jedes Ereignis ist eine Zeile `data: {…}` mit Leerzeile danach | OST4 |
 | O42 | Während der Auftrag wartet, sendet der Strom alle `api.stream_ping_s` (Vorgabe 15 s) ein Lebenszeichen `: ping`. Gemessen wie in `SPEC.md` R102: erstes Byte sofort, erstes Lebenszeichen ≤ 15 s, danach Abstand ≤ 15 s | OST4 |
 | O43 | Fehler **vor** dem ersten Byte sind ein Statuscode im JSON-Format aus O27; Fehler **nach** dem ersten Byte kommen als `{"typ":"fehler","message":…,"code":…}` und dann `[DONE]`, Statuscode bleibt 200 | OST4 |
@@ -297,6 +301,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E23 | 2026-12-11 | Arbeiter zu Arbeiter über `a2a_send` ist erlaubt und geprüft: der Übersetzer hat den Rätsel-Arbeiter direkt beauftragt (4,7 s, Aufgabe abgeschlossen). Im Farmbetrieb bleibt `a2a_send` aus dem Werkzeugsatz | §12, O2A — Beleg, wörtlich: „Jetzt noch ein Test, zwischen den Arbeitern sollte ja a2asend gehen, ohne Orchestrator“ |
 | E24 | 2026-12-11 | Derselbe Arbeiter-zu-Arbeiter-Weg mit glm-5.3-flash: beide Richtungen gehen (1,8 s und 3,6 s), das Ergebnis wird übernommen; bei Nemotron nur eine Richtung und ohne Übernahme | §12, O2A, E23 — Beleg, wörtlich: „Prüfe dasselbe mit glm 5.3“ |
 | E25 | 2026-12-11 | glm-5.3-flash ist durch `gpt-oss:120b` ersetzt: 2 von 3 Läufen verteilen beide Teile in einem Aufruf (6,7 s); Arbeiter zu Arbeiter funktioniert, aber das Ergebnis wird nicht übernommen. Zwei eigene Fehler dabei behoben: fette Überschriften und Behauptungen ohne Verteiler-Aufruf | §6.7, E19, E24 — Beleg, wörtlich: „jetzt ersetze glm 5.3 durch gpt-oss-120b“ |
+| E26 | 2026-12-11 | Übersicht ohne Browser: `GET /farm/laeufe` (nur lesen) und `farm status --watch`; keine Board-Seite (NZ2 bleibt); ein Lauf ohne Ergebnis und ohne neue Datei gilt nach `farm.still_seit_s` als hängend und wird angezeigt, nicht beendet | O46–O48, §5 — Beleg, wörtlich: „1. A+B“, „2. kein C“, „3. Ja“ |
 
 ### 10.2 Offen
 
@@ -365,6 +370,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 20 | 2026-12-11 | O46–O48 als E26: Übersicht über Ablage, `--watch`, Stille-Meldung |
 | 19 | 2026-12-11 | gpt-oss:120b ersetzt glm-5.3-flash (E25); zwei eigene Fehler behoben |
 | 18 | 2026-12-11 | Arbeiter-zu-Arbeiter mit glm-5.3-flash: beide Richtungen (E24) |
 | 17 | 2026-12-11 | Arbeiter-zu-Arbeiter gemessen (E23); nur eine Richtung, Grenze benannt |

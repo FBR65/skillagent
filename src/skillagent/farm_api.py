@@ -62,12 +62,14 @@ class FarmService:
         ablage: LaufAblage,
         max_parts: int = 8,
         total_budget_s: float = 240.0,
+        still_seit_s: float = 300.0,
     ) -> None:
         """Merke die Fabrik (je Lauf ein Verteiler) und die Ablage."""
         self.verteiler_factory = verteiler_factory
         self.ablage = ablage
         self.max_parts = max_parts
         self.total_budget_s = total_budget_s
+        self.still_seit_s = still_seit_s
         self._laeufe: dict[str, Lauf] = {}
         self._sperre = threading.Lock()
 
@@ -229,6 +231,14 @@ def create_app(
                 {"name": w.name, "url": w.url, "skills": list(w.skills)} for w in registry.workers
             ]
         }
+
+    @app.get("/farm/laeufe")
+    def laeufe(request: Request) -> Any:
+        """Übersicht aller Läufe aus der Ablage, ohne Arbeiter anzufassen (O46)."""
+        _, fehlerantwort = autorisiert(request)
+        if fehlerantwort is not None:
+            return fehlerantwort
+        return {"laeufe": service.ablage.uebersicht(still_seit_s=service.still_seit_s)}
 
     @app.post("/auftrag")
     def auftrag(request: Request, rumpf: dict[str, Any]) -> Any:

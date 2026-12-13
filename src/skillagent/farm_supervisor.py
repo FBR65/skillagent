@@ -191,8 +191,10 @@ class FarmSupervisor:
         ]
         return {"prozesse": prozesse, "laeufe": laeufe}
 
-    def status_text(self, *, laeufe: int = 0) -> str:
-        """Derselbe Zustand als Tabelle für das Terminal."""
+    def status_text(
+        self, *, laeufe: int = 0, uebersicht: list[dict[str, Any]] | None = None
+    ) -> str:
+        """Derselbe Zustand als Tabelle für das Terminal (O36, O47)."""
         daten = self.status(laeufe=laeufe)
         zeilen = ["Rolle       Name          Zustand   PID"]
         for eintrag in daten["prozesse"]:
@@ -201,7 +203,43 @@ class FarmSupervisor:
                 f"{eintrag['rolle']:<11} {eintrag['name']:<13} {zustand:<9} {eintrag['pid'] or '-'}"
             )
         zeilen.append(f"Laeufe in der Ablage: {daten['laeufe']}")
+        if uebersicht is not None:
+            zeilen.append("")
+            zeilen.extend(lauf_tabelle(uebersicht))
         return "\n".join(zeilen)
+
+
+def lauf_tabelle(uebersicht: list[dict[str, Any]], *, grenze: int = 10) -> list[str]:
+    """Tabelle der letzten Läufe mit Teilen und Stille (O47, O48)."""
+    zeilen = ["Lauf         Alter   Zustand     Teile                       Dauer     Stille"]
+    jetzt = time.time()
+    for eintrag in uebersicht[:grenze]:
+        alter = _dauer(jetzt - float(eintrag.get("start") or jetzt))
+        if eintrag.get("haengt"):
+            zustand = "haengt"
+        elif eintrag.get("fertig"):
+            zustand = "fertig"
+        else:
+            zustand = "laeuft"
+        teile = eintrag.get("teile") or {}
+        kurz = ", ".join(f"{name} {zahl}" for name, zahl in teile.items() if zahl) or "keine"
+        stille = _dauer(float(eintrag.get("still_seit_s") or 0.0))
+        zeilen.append(
+            f"{eintrag['run_id']:<12} {alter:<7} {zustand:<11} {kurz[:26]:<27} "
+            f"{int(eintrag.get('dauer_ms') or 0):>6} ms {stille:>8}"
+        )
+    if not uebersicht:
+        zeilen.append("(keine Läufe in der Ablage)")
+    return zeilen
+
+
+def _dauer(sekunden: float) -> str:
+    """Sekunden als kurzer Text: `12 s`, `4 min`, `2 h`."""
+    if sekunden < 60:
+        return f"{int(sekunden)} s"
+    if sekunden < 3600:
+        return f"{int(sekunden // 60)} min"
+    return f"{int(sekunden // 3600)} h"
 
 
 def zaehle_laeufe(state_dir: Path) -> int:

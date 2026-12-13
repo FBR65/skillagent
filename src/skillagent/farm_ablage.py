@@ -68,6 +68,68 @@ class LaufAblage:
             shutil.rmtree(ordner, ignore_errors=True)
         return len(weg)
 
+    def uebersicht(
+        self, *, still_seit_s: float = 300.0, jetzt: float | None = None
+    ) -> list[dict[str, Any]]:
+        """Übersicht aller Läufe für Anzeige und Schnittstelle (O46, O48)."""
+        zeit = time.time() if jetzt is None else jetzt
+        daten: list[dict[str, Any]] = []
+        for ordner in self._ordner_nach_zeit():
+            eintrag = self._eintrag(ordner, zeit=zeit, still_seit_s=still_seit_s)
+            if eintrag is not None:
+                daten.append(eintrag)
+        daten.sort(key=lambda e: e["start"], reverse=True)
+        return daten
+
+    def _ordner_nach_zeit(self) -> list[Path]:
+        """Lauf-Ordner, ältester zuerst."""
+        if not self.state_dir.exists():
+            return []
+        ordner = [p for p in self.state_dir.iterdir() if p.is_dir() and p.name != "prozesse"]
+        return sorted(ordner, key=lambda p: p.stat().st_mtime)
+
+    def _eintrag(self, ordner: Path, *, zeit: float, still_seit_s: float) -> dict[str, Any] | None:
+        """Ein Lauf als Datensatz (O46)."""
+        auftrag_pfad = ordner / "auftrag.json"
+        if not auftrag_pfad.exists():
+            return None
+        try:
+            kopf = json.loads(auftrag_pfad.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        zeilen: list[dict[str, Any]] = []
+        teile_pfad = ordner / "teile.jsonl"
+        if teile_pfad.exists():
+            try:
+                roh = teile_pfad.read_text(encoding="utf-8").splitlines()
+                zeilen = [json.loads(z) for z in roh if z.strip()]
+            except (OSError, json.JSONDecodeError):
+                zeilen = []
+        from skillagent.farm_dispatch import STATUS
+
+        zaehlung: dict[str, int] = {name: 0 for name in STATUS}
+        for zeile in zeilen:
+            zustand = str(zeile.get("status") or "fehler")
+            zaehlung[zustand] = zaehlung.get(zustand, 0) + 1
+        fertig = (ordner / "ergebnis.md").exists()
+        juengste = max(
+            (p.stat().st_mtime for p in ordner.iterdir() if p.is_file()),
+            default=ordner.stat().st_mtime,
+        )
+        stille = max(0.0, zeit - juengste)
+        return {
+            "run_id": ordner.name,
+            "auftrag": str(kopf.get("auftrag") or "")[:120],
+            "depth": int(kopf.get("depth") or 0),
+            "start": float(kopf.get("zeit") or juengste),
+            "teile": zaehlung,
+            "anzahl": len(zeilen),
+            "dauer_ms": max((int(z.get("ms") or 0) for z in zeilen), default=0),
+            "fertig": fertig,
+            "still_seit_s": round(stille, 1),
+            "haengt": bool(not fertig and stille > still_seit_s),
+        }
+
     def laeufe(self) -> list[str]:
         """Kennungen der vorhandenen Läufe, ältester zuerst."""
         laeufe = sorted(

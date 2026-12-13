@@ -46,6 +46,7 @@ class FarmSettings:
     total_budget_s: float = 240.0
     keep_runs: int = 50
     state_dir: str = "./farm-state"
+    still_seit_s: float = 300.0
 
 
 @dataclass
@@ -136,6 +137,7 @@ def lade_registry(pfad: Path | str) -> FarmRegistry:
         part_timeout_s=float(farm.get("part_timeout_s", 120)),
         total_budget_s=float(farm.get("total_budget_s", 240)),
         keep_runs=int(farm.get("keep_runs", 50)),
+        still_seit_s=float(farm.get("still_seit_s", 300)),
         state_dir=str(farm.get("state_dir", "./farm-state")),
     )
     max_workers = einstellungen.max_workers
