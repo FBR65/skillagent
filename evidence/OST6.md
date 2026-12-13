@@ -106,10 +106,14 @@ aus, kein Lauf lief in `max_turns`. Dauer je Lauf 16–24 s bei 22–38 s Teilsu
 
 Der Unterschied zum lokalen Modell ist damit gemessen und nicht behauptet:
 
-| Modell | Läufe | beide Arbeiter | ein Aufruf | Fehlversuche |
+| Modell | Läufe | beide Arbeiter | mehr als ein Teil je Aufruf | abgewiesene Aufrufe |
 |---|---|---|---|---|
-| Nemotron-3.5-Bolt-E4B (lokal) | 6 | 3 | 0 | 9 |
-| glm-5.3-flash (Ollama Cloud) | 4 | **4** | **3** | 3 |
+| Nemotron-3.5-Bolt-E4B (lokal) | 6 | 3 | **0** | **20** |
+| glm-5.3-flash (Ollama Cloud) | 6 | **6** | **4** | 4 |
+
+Nachgezählt am 2026-12-11 aus `mem-orc/sessions/*.jsonl` (Aufruf und Ergebnis je `tool_call_id`
+zugeordnet). Die frühere Zahl „9 Fehlversuche" war falsch geschätzt; richtig sind 20 abgewiesene
+`farm_dispatch`-Aufrufe bei Nemotron und 4 bei glm-5.3-flash (Läufe 1–6).
 
 Aus den Fehlversuchen von `glm-fr-3` folgte eine Verbesserung: `farm_dispatch` akzeptiert jetzt
 auch `agent: Auftragstext` als Trenner, wenn der Name im Verzeichnis steht.
