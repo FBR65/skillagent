@@ -69,3 +69,38 @@ def test_e21_pflichtabschnitte_greifen_ohne_skill_load(tmp_path: Path) -> None:
     assert fehlend == ["Auftrag", "Teile", "Ergebnis", "Lücken"]
     gut = "# Auftrag\nx\n# Teile\ny\n# Ergebnis\nz\n# Lücken\nkeine"
     assert agent._fehlende_abschnitte(gut, ["farm-orchestrator"]) == []
+
+
+def test_e20_arbeiter_hat_a2a_send_orchestrator_nicht(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Ohne `--farm` darf ein Arbeiter `a2a_send` haben, mit `--farm` nicht (E21, §12)."""
+    from skillagent import cli
+
+    skills_dir = Path(__file__).parents[1] / "skills"
+    cfg = skills_dir.parent / "examples" / "configs" / "notizen.toml"
+    config = load_config(toml_path=cfg)
+
+    monkeypatch.setattr(cli, "confirm", lambda *a, **k: True)
+    ohne = cli.build_agent(config, "pruefung", None)
+    assert "a2a_send" in ohne.registry.names()
+    assert "farm_dispatch" not in ohne.registry.names()
+
+    farm_pfad = tmp_path / "farm.toml"
+    farm_pfad.write_text(
+        """
+[farm]
+max_depth = 3
+
+[[agent]]
+name = "a0"
+url = "http://127.0.0.1:1"
+token = "t"
+skills = ["s"]
+""",
+        encoding="utf-8",
+    )
+    mit = cli.build_agent(config, "pruefung", str(farm_pfad))
+    assert "a2a_send" not in mit.registry.names()
+    assert "farm_dispatch" in mit.registry.names()
+    assert "farm_agents" in mit.registry.names()

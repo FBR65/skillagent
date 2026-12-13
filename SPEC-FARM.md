@@ -1,6 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 16 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 17 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
 (`evidence/OST4.md`); OST5 ist gebaut und belegt (`evidence/OST5.md`); OST6 ist gelaufen (`evidence/OST6.md`), die Grenze des Modells ist benannt.
@@ -294,6 +294,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E20 | 2026-12-11 | Der Orchestrator-Skill trägt einen Abschnitt `Output format` mit den vier Namen in Anführungszeichen; damit prüft das Basissystem die Form (R153) und fordert einmal nach | O19, §6.7 — Beleg, wörtlich: „Man kann doch ein Output Format vorgeben, oder nicht?" |
 | E21 | 2026-12-11 | `--farm` lädt den Orchestrator-Skill vorab: Kurztext im Systemprompt, Formprüfung ohne `skill_load`. Gemessen: beide Modelle halten die vier Abschnitte; Nemotron erfindet dabei einen Teil, der nie lief | O19, O32, §6.7 — Beleg, wörtlich: „Ja, ich dachte der wäre längst erfolgt.“ |
 | E22 | 2026-12-11 | Auftrag, Teile und Lücken baut der Code aus der Ablage, das Modell liefert nur Ergebnis; falsche Behauptungen erscheinen als Lücke. Gemessen: Nemotron erfindet raetsel ok, die Nachbereitung führt es als Lücke | O19, §6.7 — Beleg, wörtlich: „Ja“ auf die Frage „Soll ich das bauen?“ |
+| E23 | 2026-12-11 | Arbeiter zu Arbeiter über `a2a_send` ist erlaubt und geprüft: der Übersetzer hat den Rätsel-Arbeiter direkt beauftragt (4,7 s, Aufgabe abgeschlossen). Im Farmbetrieb bleibt `a2a_send` aus dem Werkzeugsatz | §12, O2A — Beleg, wörtlich: „Jetzt noch ein Test, zwischen den Arbeitern sollte ja a2asend gehen, ohne Orchestrator“ |
 
 ### 10.2 Offen
 
@@ -362,6 +363,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 17 | 2026-12-11 | Arbeiter-zu-Arbeiter gemessen (E23); nur eine Richtung, Grenze benannt |
 | 16 | 2026-12-11 | E22: Form aus dem Code, Erfindungen als Lücke; drei Nachläufe |
 | 15 | 2026-12-11 | Vorladen als E21: zwei Nachläufe (Nemotron, glm), Form hält bei beiden, Nemotron erfindet einen Teil |
 | 14 | 2026-12-11 | `Output format` im Orchestrator-Skill (E20); zwei Läufe zeigen die vier Überschriften |
