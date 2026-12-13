@@ -1,6 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 13 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 14 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
 (`evidence/OST4.md`); OST5 ist gebaut und belegt (`evidence/OST5.md`); OST6 ist gelaufen (`evidence/OST6.md`), die Grenze des Modells ist benannt.
@@ -291,6 +291,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E17 | 2026-12-11 | OST5 ist gebaut und belegt: Orchestrator-Skill ohne Arbeiternamen, `farm_dispatch` als Werkzeug, `start/status/stop` über PID-Dateien; Grenzen in `evidence/OST5.md` §5 | §6.7, §11 — Beleg, wörtlich: „Freigabe OST5" |
 | E18 | 2026-12-11 | OST6 ist gelaufen: O38–O40 gemessen, beide Arbeiter im Einsatz, Lücke bleibt der Orchestrator selbst — das 4B-Modell zerlegt unsicher, drei Formatfehler sind behoben (`evidence/OST6.md` §4, §5) | §6.7, O38–O40, §11 — Beleg, wörtlich: „Freigabe OST6, die einzelnen Schritte des französischen Rätsels soll entsprechend auf verschiedene Agents verteilt werden, der Orchestrator soll dann entsprechend agieren" |
 | E19 | 2026-12-11 | Der Orchestrator läuft mit `glm-5.3-flash` (Ollama Cloud): 4 von 4 Läufen verteilten auf beide Arbeiter, 3 davon in einem Aufruf; `farm_dispatch` akzeptiert zusätzlich `agent: Auftragstext` | §6.7, O38 — Beleg, wörtlich: „dann nutze glm 5.3 flash für den Test" und „über ollama" |
+| E20 | 2026-12-11 | Der Orchestrator-Skill trägt einen Abschnitt `Output format` mit den vier Namen in Anführungszeichen; damit prüft das Basissystem die Form (R153) und fordert einmal nach | O19, §6.7 — Beleg, wörtlich: „Man kann doch ein Output Format vorgeben, oder nicht?" |
 
 ### 10.2 Offen
 
@@ -359,6 +360,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 14 | 2026-12-11 | `Output format` im Orchestrator-Skill (E20); zwei Läufe zeigen die vier Überschriften |
 | 13 | 2026-12-11 | Zweiter Durchgang mit `glm-5.3-flash` (E19): 4/4 Läufe mit beiden Arbeitern; Vergleichstabelle in `evidence/OST6.md` |
 | 12 | 2026-12-11 | OST6 gelaufen (E18): sechs Gesprächsläufe, drei Fehler behoben, Modellgrenze gemessen |
 | 11 | 2026-12-11 | OST5 gebaut und belegt (E17) |

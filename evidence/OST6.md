@@ -114,9 +114,21 @@ Der Unterschied zum lokalen Modell ist damit gemessen und nicht behauptet:
 Aus den Fehlversuchen von `glm-fr-3` folgte eine Verbesserung: `farm_dispatch` akzeptiert jetzt
 auch `agent: Auftragstext` als Trenner, wenn der Name im Verzeichnis steht.
 
-Grenze dieses Durchgangs: Die Antworten nennen die Abschnitte, aber nicht immer als
-Überschriften (`glm-fr-3` schrieb Fließtext). O19 ist damit im Inhalt erfüllt, in der Form nicht
-in jedem Lauf.
+**Nachtrag zu den Abschnitten.** Die Grenze „nicht immer als Überschriften" war kein Modellfehler,
+sondern ein fehlender Abschnitt `Output format` in `skills/farm-orchestrator/SKILL.md`. Der Prüfer
+liest Pflichtabschnitte nur von dort (`format_check.py`, `skills.required_sections`, angewandt in
+`loop.py:157` mit genau einer Nachforderung). Der Skill hatte stattdessen „## Antworten" mit
+fetten Etiketten — die prüft niemand.
+
+Nach dem Ergänzen des Abschnitts (Namen in Anführungszeichen, wie bei `zahlenraetsel-loesen`):
+
+| Lauf | Abschnitte | `farm_dispatch` | Antwort |
+|---|---|---|---|
+| `glm-fr-5` | `## Auftrag`, `## Teile`, `## Ergebnis`, `## Lücken` | 2× (1 Fehlversuch, dann 24,6 s) | richtig (36) |
+| `glm-fr-6` | `# Auftrag`, `# Teile`, `# Ergebnis`, `# Lücken` | **1×** (24,9 s) | richtig (36) |
+
+`skills.required_sections("farm-orchestrator")` liefert jetzt `['Auftrag', 'Teile', 'Ergebnis',
+'Lücken']`; ein Test hält das fest (`test_o19_output_format_wird_erkannt`).
 
 ## 5. Grenzen
 

@@ -153,3 +153,14 @@ def test_o36_status_zaehlt_laeufe(tmp_path: Path) -> None:
     text = aufsicht.status_text(laeufe=zaehle_laeufe(state))
     assert "Laeufe in der Ablage: 3" in text
     assert "steh" in text
+
+
+def test_o19_output_format_wird_erkannt() -> None:
+    """Der Orchestrator-Skill trägt ein Output format mit genau vier Abschnitten (R153, O19)."""
+    from pathlib import Path
+
+    from skillagent.skills import SkillLibrary
+
+    lib = SkillLibrary(Path(__file__).parents[1] / "skills")
+    lib.load()
+    assert lib.required_sections("farm-orchestrator") == ["Auftrag", "Teile", "Ergebnis", "Lücken"]

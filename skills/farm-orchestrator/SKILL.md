@@ -73,14 +73,14 @@ Das Werkzeug arbeitet parallel, hält die Fristen und liefert je Teil einen Zust
 - `nicht erreichbar`, `zeitueberschreitung`, `fehler`: nimm den Rest und nenne die Lücke. Arbeite
   den ausgefallenen Teil **nicht** selbst.
 
-## Antworten
+## Output format
 
-Antworte auf Deutsch mit genau diesen vier Abschnitten:
+Vier Abschnitte, jeder als eigene Überschrift: "Auftrag" (der Auftrag in einem Satz), "Teile"
+(je Teil: Arbeiter, Zustand, Dauer), "Ergebnis" (die Ergebnisse der Teile zusammengefasst; nur
+hier steht dein eigener Text), "Lücken" (was fehlt und warum; ist nichts offen, schreibe keine
+Lücke hin).
 
-**Auftrag** — der Auftrag in einem Satz.
-**Teile** — je Teil: Arbeiter, Zustand, Dauer.
-**Ergebnis** — die Ergebnisse der Teile, zusammengefasst. Nur hier steht dein eigener Text.
-**Lücken** — was fehlt und warum. Steht nichts aus, schreibe „keine".
+Die Überschriften müssen genau diese vier Wörter sein, ohne Zusatz in Klammern.
 
 ## Grenzen
 
