@@ -63,10 +63,17 @@ def test_e22_zerlege_erkennt_ueberschriften_mit_raute() -> None:
     assert zerlegt == {"Auftrag": "A", "Teile": "B", "Ergebnis": "C", "Lücken": "D"}
 
 
-def test_e22_nachbereiten_liest_den_lauf(tmp_path: Path) -> None:
-    """Ohne Ablage bleibt der Modelltext, mit Ablage wird ersetzt."""
-    assert nachbereiten(tmp_path, "", "", "roh") == "roh"
-    assert nachbereiten(tmp_path, "gibtsnicht", "", "roh") == "roh"
+def test_e22_ohne_verteiler_keine_teile_behaupten(tmp_path: Path) -> None:
+    """Ohne Lauf behauptet die Antwort keine Teile — sie sagt, dass nichts lief."""
+    modell = "**Teile**\n- Arbeiter: uebersetzer, Zustand: bereit\n**Ergebnis**\n36"
+    ohne = nachbereiten(tmp_path, "", "Frage", modell)
+    assert "keine Teile gelaufen" in ohne
+    assert "farm_dispatch nicht aufgerufen" in ohne
+    assert "Zustand: bereit" not in ohne
+    assert "36" in ohne
+
+    unbekannt = nachbereiten(tmp_path, "gibtsnicht", "Frage", modell)
+    assert "keine Teile gelaufen" in unbekannt
 
     ordner = tmp_path / "0123456789ab"
     ordner.mkdir()
@@ -78,3 +85,10 @@ def test_e22_nachbereiten_liest_den_lauf(tmp_path: Path) -> None:
     assert "## Auftrag\n\nRätsel" in text
     assert "36" in text
     assert "raetsel: nicht erreichbar" in text
+
+
+def test_e22_zerlege_erkennt_fette_ueberschriften() -> None:
+    """`**Auftrag**` und `Ergebnis:` gelten auch als Überschrift (gpt-oss-Form)."""
+    text = "**Auftrag**  \nA\n\n**Teile**  \nB\n\n**Ergebnis**  \nC\n\n**Lücken**  \nD"
+    assert zerlege(text) == {"Auftrag": "A", "Teile": "B", "Ergebnis": "C", "Lücken": "D"}
+    assert zerlege("Auftrag:\nA\nErgebnis:\nC")["Ergebnis"] == "C"

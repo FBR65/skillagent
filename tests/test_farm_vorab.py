@@ -71,9 +71,7 @@ def test_e21_pflichtabschnitte_greifen_ohne_skill_load(tmp_path: Path) -> None:
     assert agent._fehlende_abschnitte(gut, ["farm-orchestrator"]) == []
 
 
-def test_e20_arbeiter_hat_a2a_send_orchestrator_nicht(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
+def test_e20_arbeiter_hat_a2a_send_orchestrator_nicht(tmp_path: Path, monkeypatch: Any) -> None:
     """Ohne `--farm` darf ein Arbeiter `a2a_send` haben, mit `--farm` nicht (E21, §12)."""
     from skillagent import cli
 

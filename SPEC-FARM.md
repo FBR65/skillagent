@@ -1,6 +1,6 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 18 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 19 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
 (`evidence/OST4.md`); OST5 ist gebaut und belegt (`evidence/OST5.md`); OST6 ist gelaufen (`evidence/OST6.md`), die Grenze des Modells ist benannt.
@@ -296,6 +296,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E22 | 2026-12-11 | Auftrag, Teile und Lücken baut der Code aus der Ablage, das Modell liefert nur Ergebnis; falsche Behauptungen erscheinen als Lücke. Gemessen: Nemotron erfindet raetsel ok, die Nachbereitung führt es als Lücke | O19, §6.7 — Beleg, wörtlich: „Ja“ auf die Frage „Soll ich das bauen?“ |
 | E23 | 2026-12-11 | Arbeiter zu Arbeiter über `a2a_send` ist erlaubt und geprüft: der Übersetzer hat den Rätsel-Arbeiter direkt beauftragt (4,7 s, Aufgabe abgeschlossen). Im Farmbetrieb bleibt `a2a_send` aus dem Werkzeugsatz | §12, O2A — Beleg, wörtlich: „Jetzt noch ein Test, zwischen den Arbeitern sollte ja a2asend gehen, ohne Orchestrator“ |
 | E24 | 2026-12-11 | Derselbe Arbeiter-zu-Arbeiter-Weg mit glm-5.3-flash: beide Richtungen gehen (1,8 s und 3,6 s), das Ergebnis wird übernommen; bei Nemotron nur eine Richtung und ohne Übernahme | §12, O2A, E23 — Beleg, wörtlich: „Prüfe dasselbe mit glm 5.3“ |
+| E25 | 2026-12-11 | glm-5.3-flash ist durch `gpt-oss:120b` ersetzt: 2 von 3 Läufen verteilen beide Teile in einem Aufruf (6,7 s); Arbeiter zu Arbeiter funktioniert, aber das Ergebnis wird nicht übernommen. Zwei eigene Fehler dabei behoben: fette Überschriften und Behauptungen ohne Verteiler-Aufruf | §6.7, E19, E24 — Beleg, wörtlich: „jetzt ersetze glm 5.3 durch gpt-oss-120b“ |
 
 ### 10.2 Offen
 
@@ -364,6 +365,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 19 | 2026-12-11 | gpt-oss:120b ersetzt glm-5.3-flash (E25); zwei eigene Fehler behoben |
 | 18 | 2026-12-11 | Arbeiter-zu-Arbeiter mit glm-5.3-flash: beide Richtungen (E24) |
 | 17 | 2026-12-11 | Arbeiter-zu-Arbeiter gemessen (E23); nur eine Richtung, Grenze benannt |
 | 16 | 2026-12-11 | E22: Form aus dem Code, Erfindungen als Lücke; drei Nachläufe |

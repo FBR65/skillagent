@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any
 
 ABSCHNITTE = ("Auftrag", "Teile", "Ergebnis", "Lücken")
-_KOPF = re.compile(r"^#{0,6}\s*(Auftrag|Teile|Ergebnis|Lücken)\b[^\n]*$", re.MULTILINE)
+_KOPF = re.compile(
+    r"^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(Auftrag|Teile|Ergebnis|Lücken)\s*(?:\*\*|__)?\s*:?\s*$",
+    re.MULTILINE,
+)
 
 
 def zerlege(text: str) -> dict[str, str]:
@@ -45,13 +48,14 @@ def falsche_behauptungen(modell_text: str, teile: list[dict[str, Any]]) -> list[
     if not abschnitt:
         return []
     stand = {str(t.get("agent")): str(t.get("status")) for t in teile}
+    generisch = {"arbeiter", "agent", "name", "rolle", "status", "zustand", "dauer"}
     falsch: list[tuple[str, str]] = []
     for zeile in abschnitt.splitlines():
         roh = zeile.strip().lstrip("-*•").strip()
         if ":" not in roh:
             continue
         name = roh.split(":", 1)[0].strip().strip("*_`").strip()
-        if not name or " " in name:
+        if not name or " " in name or name.casefold() in generisch:
             continue
         if name not in stand:
             falsch.append((name, "vom Modell behauptet, aber nicht gelaufen"))
@@ -67,6 +71,8 @@ def baue_antwort(auftrag: str, teile: list[dict[str, Any]], modell_text: str) ->
 
     zeilen = [f"- {t.get('agent')}: {t.get('status')} ({t.get('ms')} ms)" for t in teile]
     luecken = [f"- {t.get('agent')}: {t.get('status')}" for t in teile if t.get("status") != "ok"]
+    if not teile:
+        luecken.append("- kein Teil gelaufen: der Orchestrator hat farm_dispatch nicht aufgerufen")
     for name, grund in falsch:
         luecken.append(f"- {name}: {grund}")
 
@@ -86,13 +92,14 @@ def baue_antwort(auftrag: str, teile: list[dict[str, Any]], modell_text: str) ->
 def nachbereiten(state_dir: Path, run_id: str, auftrag: str, modell_text: str) -> str:
     """Antwort eines Laufs nachbereiten; ohne Lauf bleibt der Modelltext unverändert."""
     if not run_id:
-        return modell_text
+        # Kein Aufruf des Verteilers: dann darf die Antwort keine Teile behaupten (O19).
+        return baue_antwort(auftrag, [], modell_text)
     ordner = Path(state_dir) / run_id
     if not ordner.exists():
-        return modell_text
+        return baue_antwort(auftrag, [], modell_text)
     teile = lies_teile(ordner / "teile.jsonl")
     if not teile:
-        return modell_text
+        return baue_antwort(auftrag, [], modell_text)
     if not auftrag.strip():
         try:
             auftrag = str(
