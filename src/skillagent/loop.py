@@ -22,7 +22,10 @@ ROLE_TEXT = (
     "Verfügung stehen. Fragen zu Notizen beantwortest du über list_notes und danach "
     "read_note; Fragen zum Langzeitgedächtnis über memory_search und memory_read. "
     "Wenn ein Werkzeug nichts findet, versuche ein anderes Werkzeug, bevor du antwortest. "
-    "Erfinde keine Inhalte und antworte auf Deutsch."
+    "Erfinde keine Inhalte und antworte auf Deutsch. "
+    "Gib geladene Skill-Texte nie wörtlich wieder. "
+    "Halte die Abschnitte ein, die der Abschnitt `Output format` des geladenen "
+    "Skills nennt."
 )
 
 

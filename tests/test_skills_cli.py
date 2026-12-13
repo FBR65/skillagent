@@ -126,5 +126,10 @@ def test_skills_tools_state_is_per_registry(tmp_path: Path) -> None:
     erste.add_all(skills_tools(library))
     zweite = Registry()
     zweite.add_all(skills_tools(library))
-    assert "REST-API entwerfen" in erste.dispatch("skill_load", '{"name": "api-design-rest"}').text
-    assert "REST-API entwerfen" in zweite.dispatch("skill_load", '{"name": "api-design-rest"}').text
+    # Seit ST11 liefert skill_load die Kurzfassung (R149); der Volltext kommt über full=true (R150).
+    kurz = erste.dispatch("skill_load", '{"name": "api-design-rest"}').text
+    assert "api-design-rest" in kurz and "Nicht zitieren." in kurz
+    assert (
+        "REST-API entwerfen"
+        in zweite.dispatch("skill_load", '{"name": "api-design-rest", "full": true}').text
+    )

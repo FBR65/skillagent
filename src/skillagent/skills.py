@@ -40,6 +40,29 @@ class SkillFormatError(Exception):
     """A SKILL.md does not follow the schema."""
 
 
+KURZFORM_MAX = 800
+"""Obergrenze der Kurzfassung aus `skill_load` in Zeichen (R149)."""
+
+KURZFORM_SCHLUSS = "Nicht zitieren."
+"""Letzte Zeile der Kurzfassung (R149)."""
+
+
+def _kurzform_text(
+    kopf: list[str],
+    abschnitte: list[tuple[str, str]],
+    schwanz: list[str],
+    grenze: int,
+) -> str:
+    """Setze Kopf, Abschnitte und Schlusszeilen zusammen; `grenze` kürzt die Abschnitte (R149)."""
+    bloecke = list(kopf)
+    for titel, inhalt in abschnitte:
+        if len(inhalt) > grenze:
+            inhalt = inhalt[:grenze].rstrip() + "…"
+        bloecke.append(f"## {titel}\n{inhalt}")
+    bloecke.extend(schwanz)
+    return "\n\n".join(bloecke)
+
+
 @dataclass
 class Skill:
     """One parsed SKILL.md."""
@@ -380,10 +403,31 @@ class SkillLibrary:
             return f"{WARNING_PREFIX}\n\n{text}"
         return text
 
+    def short_text(self, name: str) -> str:
+        """Kurzfassung für `skill_load`: Kopf, Ausgabeabschnitte, Hinweis, Schluss (R149–R151)."""
+        skill = self._skills[name]
+        kopf = [
+            f"{skill.name} — {skill.description}",
+            f"Version: {skill.version or '—'} | Format: {skill.format}",
+        ]
+        abschnitte: list[tuple[str, str]] = []
+        for titel in ("When to use", "Output format"):
+            inhalt = skill.sections.get(titel, "").strip()
+            if inhalt:
+                abschnitte.append((titel, inhalt))
+        if not skill.sections.get("Output format", "").strip():
+            abschnitte.append(("Output format", "kein Output format angegeben."))
+        schwanz = [KURZFORM_SCHLUSS]
+        if skill.has_scripts:
+            schwanz.insert(0, SCRIPTS_HINWEIS)
+        if skill.dangerous or skill.requires_review:
+            schwanz.insert(0, WARNING_PREFIX)
+        return _kurzform_text(kopf, abschnitte, schwanz, KURZFORM_MAX)
+
 
 def skills_tools(library: SkillLibrary) -> list[Tool]:
     """`skill_list` and `skill_load`; `skill_load` answers once per registry (R33)."""
-    bereits_geladen: set[str] = set()
+    bereits_geladen: set[tuple[str, bool]] = set()
     katalog = library
 
     def skill_list() -> str:
@@ -393,19 +437,20 @@ def skills_tools(library: SkillLibrary) -> list[Tool]:
             return "Keine Skills im Korpus."
         return text
 
-    def skill_load(name: str) -> str:
-        """Returns the full text of one skill so its workflow and rules can be followed."""
-        if name in bereits_geladen:
+    def skill_load(name: str, full: bool = False) -> str:
+        """Returns the short form of one skill; full=true returns the whole text instead."""
+        schluessel = (name, full)
+        if schluessel in bereits_geladen:
             return f"bereits geladen: {name}. Der Text steht schon im Gespräch."
         try:
-            text = katalog.load_text(name)
+            text = katalog.load_text(name) if full else katalog.short_text(name)
         except KeyError:
             vorhanden = ", ".join(katalog.names()) or "keine"
             raise ValueError(
                 f"Unbekannter Skill: {name}. Vorhanden: {vorhanden}. "
                 f"Rufe skill_list für gültige Namen auf."
             ) from None
-        bereits_geladen.add(name)
+        bereits_geladen.add(schluessel)
         return text
 
     return [tool()(skill_list), tool()(skill_load)]

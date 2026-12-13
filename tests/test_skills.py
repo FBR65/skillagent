@@ -328,12 +328,17 @@ def test_skill_tools_are_read_only_and_load_once(tmp_path: Path) -> None:
 
     erst = reg.dispatch("skill_load", '{"name": "api-design-rest"}')
     assert erst.is_error is False
-    assert "REST-API entwerfen" in erst.text
+    assert "api-design-rest" in erst.text
+    assert "Nicht zitieren." in erst.text
 
     zweit = reg.dispatch("skill_load", '{"name": "api-design-rest"}')
     assert zweit.is_error is False  # kein Fehler, nur ein Hinweis ohne zweite Kopie
     assert "bereits geladen" in zweit.text
-    assert "REST-API entwerfen" not in zweit.text
+    assert "Nicht zitieren." not in zweit.text
+
+    voll = reg.dispatch("skill_load", '{"name": "api-design-rest", "full": true}')
+    assert voll.is_error is False
+    assert "REST-API entwerfen" in voll.text
 
     fehlt = reg.dispatch("skill_load", '{"name": "gibtsnicht"}')
     assert fehlt.is_error is True
