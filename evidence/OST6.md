@@ -88,6 +88,36 @@ Format oder Route und sind behoben. Die parallele Verteilung selbst ist gemessen
 statt 42,7 s) — sie braucht einen Aufruf mit beiden Zeilen, und den liefert dieses Modell nicht
 zuverlässig.
 
+## 4.1 Zweiter Durchgang mit `glm-5.3-flash` (Ollama Cloud)
+
+Auf Franks Anweisung lief derselbe Test mit `glm-5.3-flash` über `https://ollama.com/v1` als
+Orchestrator; die Arbeiter blieben lokal.
+
+| Lauf | `farm_dispatch` | Dauer | Teile | Antwort |
+|---|---|---|---|---|
+| `glm-fr-1` | **1×** | 24,0 s | uebersetzer ok 14,6 s, raetsel ok 24,0 s | richtig (36), vier Abschnitte |
+| `glm-fr-2` | **1×** | 21,6 s | uebersetzer ok 10,3 s, raetsel ok 16,0 s | richtig (36), vier Abschnitte |
+| `glm-fr-3` | 4× (3 Fehlversuche, dann 1×) | 16,0 s | uebersetzer ok 14,0 s, raetsel ok 21,6 s | richtig (36), Abschnitte als Fließtext |
+| `glm-fr-4` | **1×** | 22,6 s | uebersetzer ok 15,9 s, raetsel ok 22,6 s | richtig (36), vier Abschnitte |
+
+**Vier von vier Läufen** verteilten die Arbeit auf **beide** Arbeiter, dreimal sofort in einem
+Aufruf, einmal nach drei Fehlversuchen mit anderem Trennzeichen. Kein Lauf wich auf `a2a_send`
+aus, kein Lauf lief in `max_turns`. Dauer je Lauf 16–24 s bei 22–38 s Teilsumme: parallel.
+
+Der Unterschied zum lokalen Modell ist damit gemessen und nicht behauptet:
+
+| Modell | Läufe | beide Arbeiter | ein Aufruf | Fehlversuche |
+|---|---|---|---|---|
+| Nemotron-3.5-Bolt-E4B (lokal) | 6 | 3 | 0 | 9 |
+| glm-5.3-flash (Ollama Cloud) | 4 | **4** | **3** | 3 |
+
+Aus den Fehlversuchen von `glm-fr-3` folgte eine Verbesserung: `farm_dispatch` akzeptiert jetzt
+auch `agent: Auftragstext` als Trenner, wenn der Name im Verzeichnis steht.
+
+Grenze dieses Durchgangs: Die Antworten nennen die Abschnitte, aber nicht immer als
+Überschriften (`glm-fr-3` schrieb Fließtext). O19 ist damit im Inhalt erfüllt, in der Form nicht
+in jedem Lauf.
+
 ## 5. Grenzen
 
 - **Der Orchestrator ist der schwache Punkt, nicht die Farm.** Verteiler, Fristen, Ausfallregel,

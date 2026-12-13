@@ -244,7 +244,7 @@ def farm_tools(registry: FarmRegistry) -> list[Any]:
         from skillagent.farm_ablage import LaufAblage
         from skillagent.farm_dispatch import FarmDispatchError, baue_verteiler, zusammensetzen
 
-        liste = _teile_lesen(teile)
+        liste = _teile_lesen(teile, registry.names())
         if isinstance(liste, str):
             return liste
         auftrag = "\n".join(t.auftrag for t in liste)
@@ -269,7 +269,7 @@ def farm_tools(registry: FarmRegistry) -> list[Any]:
     return [tool()(farm_agents), tool()(farm_dispatch)]
 
 
-def _teile_lesen(teile: str) -> list[Any] | str:
+def _teile_lesen(teile: str, bekannt: list[str]) -> list[Any] | str:
     """Lies Teile aus Zeilen `agent | Auftragstext` (JSON-Liste wird weiter unterstützt)."""
     from skillagent.farm_dispatch import Teil
 
@@ -305,11 +305,18 @@ def _teile_lesen(teile: str) -> list[Any] | str:
             if not zeile.strip():
                 continue
             name, trenner, text = zeile.partition("|")
-            if not trenner or not text.strip():
+            if not trenner:
+                # zweite erlaubte Form: `agent: Auftragstext`, wenn der Name bekannt ist
+                kopf, doppelpunkt, rest = zeile.partition(":")
+                if doppelpunkt and " " not in kopf.strip() and kopf.strip() in bekannt:
+                    liste.append(Teil(agent=kopf.strip(), auftrag=rest.strip(), seq=len(liste) + 1))
+                    continue
                 return (
-                    "Fehler: Zeile ohne '|' gefunden. Jede Zeile hat die Form "
+                    "Fehler: Zeile ohne Trenner. Jede Zeile hat die Form "
                     "`agent | Auftragstext`, zum Beispiel `uebersetzer | Übersetze: …`."
                 )
+            if not text.strip():
+                return f"Fehler: Zeile für {name.strip()!r} hat keinen Auftragstext."
             liste.append(Teil(agent=name.strip(), auftrag=text.strip(), seq=len(liste) + 1))
     if not liste:
         return "Fehler: kein Teil erkannt. Jede Zeile hat die Form `agent | Auftragstext`."

@@ -187,3 +187,21 @@ def test_o07_erreichbarkeit_parallel_mit_frist_und_zwischenspeicher(tmp_path: Pa
     registry._zwischenspeicher[registry.workers[0].url] = (10_000.0, True)
     assert registry.erreichbar(registry.workers[0], jetzt=10_000.5) is True
     assert registry.erreichbar(registry.workers[0], jetzt=10_061.0) is False
+
+
+def test_o33_doppelpunkt_als_trenner() -> None:
+    """`agent: Auftrag` gilt als zweite Form, `Teil 1 (an: agent)` nicht."""
+    from skillagent.farm import _teile_lesen
+
+    liste = _teile_lesen("uebersetzer: Übersetze das.", ["uebersetzer", "raetsel"])
+    assert not isinstance(liste, str)
+    assert liste[0].agent == "uebersetzer"
+    assert liste[0].auftrag == "Übersetze das."
+
+    zwei = _teile_lesen("uebersetzer: Eins.\nraetsel: Zwei.", ["uebersetzer", "raetsel"])
+    assert not isinstance(zwei, str)
+    assert [t.agent for t in zwei] == ["uebersetzer", "raetsel"]
+
+    fremd = _teile_lesen("Teil 1 (an: uebersetzer) — Text", ["uebersetzer"])
+    assert isinstance(fremd, str)
+    assert "Trenner" in fremd
