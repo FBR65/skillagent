@@ -117,9 +117,9 @@ Teilen** — `uebersetzer` ok 22,9 s, `raetsel` ok 6,9 s, parallel, Antwort rich
 auch Nemotron die Arbeit in **einem** Aufruf verteilt, was ihm vorher in sechs Läufen nie gelungen
 war. Die vier Überschriften fehlten trotzdem — **weil Nemotron den Skill nie geladen hat**:
 `skill_load` fehlt im Protokoll des Laufs, und die Formprüfung greift nur für geladene Skills
-(`loop.py:157`, `geladen` wird aus `skill_load` gefüllt). Offen ist damit nicht das Format, sondern
-der Weg dorthin: `--farm` sollte den Orchestrator-Skill laden, statt darauf zu warten, dass das
-Modell es tut.
+(`loop.py:157`, `geladen` wird aus `skill_load` gefüllt). Offen war damit nicht das Format, sondern der Weg dorthin: `--farm` lädt
+seit E21 den Orchestrator-Skill **vorab** (`Agent(vorab=…)`): sein Kurztext steht im
+Systemprompt, und die Formprüfung greift ohne `skill_load`.
 
 Nachgezählt am 2026-12-11 aus `mem-orc/sessions/*.jsonl` (Aufruf und Ergebnis je `tool_call_id`
 zugeordnet). Die frühere Zahl „9 Fehlversuche" war falsch geschätzt; richtig sind 20 abgewiesene
@@ -170,3 +170,26 @@ Nach dem Ergänzen des Abschnitts (Namen in Anführungszeichen, wie bei `zahlenr
 - `scripts/farm_echtlauf.py` — Messwerkzeug für die drei Läufe
 - `tests/test_farm_api.py` — 18 Tests (neu: `teile` im Rumpf)
 - Ablage: `~/.hermes/cache/scratch/farm-frage/state/` — je Lauf ein Ordner
+
+
+## 7. Nachtrag E21: vorgeladener Skill, zwei Modelle, je ein Lauf
+
+`--farm` setzt jetzt `vorab=("farm-orchestrator",)`: der Kurztext (645 Zeichen, Abschnitt
+`Output format`) steht im Systemprompt, und der Skill zählt als geladen — die Formprüfung greift
+ohne `skill_load`.
+
+| Modell | Abschnitte | `farm_dispatch` | Teile in der Ablage | Antwort |
+|---|---|---|---|---|
+| Nemotron-3.5-Bolt-E4B (`nem-fr-8`) | **vier**, ohne `#` | 2× je 1 Teil, 14,1 s + 14,6 s | nur `uebersetzer` (14,6 s) | **teils erfunden**: „raetsel: ok" behauptet, aber `raetsel` lief nie |
+| glm-5.3-flash (`glm-fr-7`) | vier mit `##` | 3× (2 abgewiesen, dann 1×) 15,1 s | `uebersetzer` 14,5 s **und** `raetsel` 15,1 s | richtig (36), Ablage vollständig |
+
+Damit sind zwei Dinge getrennt:
+
+1. **Die Form ist gelöst.** Beide Modelle halten die vier Abschnitte, sobald der Skill vorgeladen
+   ist. Vorher: Nemotron ohne `skill_load` → keine Prüfung, Fließtext.
+2. **Die Wahrheit ist es nicht.** Nemotron schreibt „raetsel: ok" in den Abschnitt „Teile",
+   obwohl der zweite Aufruf nur den Übersetzer betraf. Ein Modell, das den Abschnitt „Ergebnis"
+   selbst schreibt, kann einen Teil erfinden — und niemand prüft es.
+
+Das ist das stärkste Argument für den Code-Aufbau aus O19: „Auftrag", „Teile" und „Lücken" gehören
+aus `teile.jsonl` erzeugt, nicht aus dem Modell. Offener Punkt, nicht gebaut.

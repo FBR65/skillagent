@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -96,6 +96,7 @@ class Agent:
         tool_logger: ToolLogger | None = None,
         skill_hint: str = "",
         skills: SkillLibrary | None = None,
+        vorab: Sequence[str] = (),
     ) -> None:
         """Wire one conversation: history from the session file, tools, wiki, logging."""
         self.config = config
@@ -103,6 +104,7 @@ class Agent:
         self.client = client
         self.wiki = wiki
         self.skills = skills
+        self.vorab: tuple[str, ...] = tuple(vorab)
         self.session = session
         self.store = store or SessionStore(config.memory_dir)
         self.tool_logger = tool_logger or ToolLogger(config.memory_dir)
@@ -112,9 +114,16 @@ class Agent:
         self._history: list[dict[str, Any]] = self.store.messages(session)
 
     def system_prompt(self) -> str:
-        """Build the system prompt of this agent."""
+        """Build the system prompt of this agent, mit den vorab geladenen Skills."""
+        rolle = ROLE_TEXT
+        if self.skills is not None:
+            for name in self.vorab:
+                try:
+                    rolle += "\n\n" + self.skills.short_text(name)
+                except KeyError:
+                    continue
         return build_system_prompt(
-            role_text=ROLE_TEXT,
+            role_text=rolle,
             skill_hint=self.skill_hint,
             wiki_index=self.wiki.index_text(),
             tool_names=self.registry.names(),
@@ -136,7 +145,7 @@ class Agent:
             self.skill_hint = (
                 SKILL_HINT_TEMPLATE.format(namen=", ".join(treffer)) if treffer else ""
             )
-        geladen: list[str] = []
+        geladen: list[str] = list(self.vorab)
         nachgefordert = False
         self._remember({"role": "user", "content": question})
         for _schritt in range(self.config.max_turns):

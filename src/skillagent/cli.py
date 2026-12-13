@@ -188,6 +188,7 @@ def build_agent(config: AgentConfig, session: str, farm: str | None = None) -> A
         store=SessionStore(config.memory_dir),
         tool_logger=ToolLogger(config.memory_dir),
         skills=library,
+        vorab=("farm-orchestrator",) if farm else (),
     )
     agent.mcp_clients = clients
     agent.mcp_warnings = mcp_warnings
