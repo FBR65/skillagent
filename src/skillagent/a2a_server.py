@@ -180,7 +180,7 @@ class A2AApp:
         text = _message_text(nachricht)
         if not text:
             return _error(kennung, -32602, "message enthält keinen Text")
-        text, farmfehler, lauf = self._farm_empfang(text)
+        text, farmfehler, lauf, seq, gespeichert = self._farm_empfang(text)
         if farmfehler is not None:
             return _error(kennung, -32602, farmfehler)
         context_id = str(nachricht.get("contextId") or "") or str(_uuid())
@@ -191,13 +191,18 @@ class A2AApp:
         def arbeite() -> None:
             """Run the agent in the background so the stream can start at once."""
             try:
+                if gespeichert is not None:
+                    self.store.complete(aufgabe.id, gespeichert)
+                    return
                 token = setze_lauf(lauf) if lauf else None
                 try:
                     antwort = self.agent_factory(context_id).ask(text)
                 finally:
                     if token is not None:
                         loesche_lauf(token)
-                self.store.complete(aufgabe.id, str(getattr(antwort, "text", antwort)))
+                ergebnis_text = str(getattr(antwort, "text", antwort))
+                self._farm_merke_ergebnis(lauf, seq, ergebnis_text)
+                self.store.complete(aufgabe.id, ergebnis_text)
             except Exception as exc:  # noqa: BLE001 - the peer must see a failed task
                 self.store.fail(aufgabe.id, f"{type(exc).__name__}: {exc}")
 
@@ -321,22 +326,22 @@ class A2AApp:
 
     # ------------------------------------------------------------------ Methoden
 
-    def _farm_empfang(self, text: str) -> tuple[str, str | None, str]:
-        """Marker prüfen, Doppelte abweisen, Text und Laufkennung liefern (O15, O16, O21)."""
+    def _farm_empfang(self, text: str) -> tuple[str, str | None, str, int, str | None]:
+        """Marker prüfen, Wiederholung erkennen, Text und Kennung liefern (O15, O16, O21)."""
         if self.farm_runs is None:
-            return text, None, ""
-        from skillagent.farm_dispatch import FarmDispatchError, empfange_auftrag, lies_marker
+            return text, None, "", 0, None
+        from skillagent.farm_dispatch import FarmDispatchError, empfange_auftrag
 
-        marker, _, _ = lies_marker(text)
-        kennung = marker[0] if marker else ""
         try:
-            return (
-                empfange_auftrag(text, store=self.farm_runs, max_depth=self.farm_max_depth),
-                None,
-                kennung,
-            )
+            empfang = empfange_auftrag(text, store=self.farm_runs, max_depth=self.farm_max_depth)
         except FarmDispatchError as fehler:
-            return text, str(fehler), kennung
+            return text, str(fehler), "", 0, None
+        return empfang.text, None, empfang.lauf, empfang.seq, empfang.gespeichert
+
+    def _farm_merke_ergebnis(self, lauf: str, seq: int, text: str) -> None:
+        """Ergebnis für die Wiederholungssperre nachtragen (O15)."""
+        if self.farm_runs is not None and lauf:
+            self.farm_runs.setze_ergebnis(lauf, seq, text)
 
     def _send_message(self, params: dict[str, Any]) -> dict[str, Any]:
         """Run the agent for one message (R46, R49, R51, R60, R62)."""
@@ -346,9 +351,17 @@ class A2AApp:
         text = _message_text(nachricht)
         if not text:
             raise A2AError(-32602, "message enthält keinen Text")
-        text, farmfehler, lauf = self._farm_empfang(text)
+        text, farmfehler, lauf, seq, gespeichert = self._farm_empfang(text)
         if farmfehler is not None:
             raise A2AError(-32602, farmfehler)
+        if gespeichert is not None:
+            return {
+                "message": {
+                    "role": "ROLE_AGENT",
+                    "parts": [{"text": gespeichert}],
+                    "messageId": _uuid(),
+                }
+            }
         task_id = nachricht.get("taskId") or params.get("taskId")
         context_id = str(nachricht.get("contextId") or "")
 
@@ -385,7 +398,9 @@ class A2AApp:
                 finally:
                     if token is not None:
                         loesche_lauf(token)
-                fertig = self.store.complete(aufgabe.id, str(getattr(antwort, "text", antwort)))
+                ergebnis_text = str(getattr(antwort, "text", antwort))
+                self._farm_merke_ergebnis(lauf, seq, ergebnis_text)
+                fertig = self.store.complete(aufgabe.id, ergebnis_text)
             except Exception as exc:  # noqa: BLE001 - the peer must see a failed task
                 self.store.fail(aufgabe.id, f"{type(exc).__name__}: {exc}")
                 raise A2AError(-32603, f"Agent ist gescheitert: {exc}") from exc

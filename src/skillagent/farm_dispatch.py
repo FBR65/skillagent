@@ -85,36 +85,69 @@ def lies_marker(text: str) -> tuple[tuple[str, int, int] | None, str, str | None
 
 
 class RunStore:
-    """Dauerhafte Wiederholungssperre je (run_id, seq) (O15)."""
+    """Wiederholungssperre je (run_id, seq) mit gespeichertem Ergebnis (O15)."""
 
-    def __init__(self, pfad: Path) -> None:
-        """Merke den Pfad der Datei."""
+    def __init__(self, pfad: Path, *, keep_s: float = 604800.0) -> None:
+        """Merke Pfad und Haltbarkeit."""
         self.pfad = pfad
+        self.keep_s = keep_s
 
-    def _zeilen(self) -> list[str]:
+    def _zeilen(self) -> list[dict[str, Any]]:
         if not self.pfad.exists():
             return []
-        return [z for z in self.pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+        roh = self.pfad.read_text(encoding="utf-8").splitlines()
+        return [json.loads(z) for z in roh if z.strip()]
+
+    def _schreibe(self, zeilen: list[dict[str, Any]]) -> None:
+        self.pfad.parent.mkdir(parents=True, exist_ok=True)
+        inhalt = "".join(json.dumps(z, ensure_ascii=False) + "\n" for z in zeilen)
+        self.pfad.write_text(inhalt, encoding="utf-8")
+
+    def hole(self, run_id: str, seq: int) -> dict[str, Any] | None:
+        """Eintrag zu einem Paar, oder `None`."""
+        schluessel = f"{run_id}:{seq}"
+        for eintrag in self._zeilen():
+            if eintrag.get("paar") == schluessel:
+                return eintrag
+        return None
 
     def schon_bearbeitet(self, run_id: str, seq: int) -> bool:
-        """Prüfe, ob das Paar schon in der Datei steht."""
-        schluessel = f"{run_id}:{seq}"
-        return any(json.loads(z).get("paar") == schluessel for z in self._zeilen())
+        """Prüfe, ob das Paar in der Datei steht."""
+        return self.hole(run_id, seq) is not None
 
-    def merke(self, run_id: str, seq: int) -> None:
-        """Trage das Paar beim Empfang ein (O15)."""
-        self.pfad.parent.mkdir(parents=True, exist_ok=True)
-        with self.pfad.open("a", encoding="utf-8") as datei:
-            datei.write(json.dumps({"paar": f"{run_id}:{seq}", "zeit": time.time()}) + "\n")
+    def merke(self, run_id: str, seq: int, *, ergebnis: str | None = None) -> None:
+        """Trage das Paar beim Empfang ein; `ergebnis` bleibt zunächst leer (O15)."""
+        paare = [z for z in self._zeilen() if z.get("paar") != f"{run_id}:{seq}"]
+        paare.append({"paar": f"{run_id}:{seq}", "zeit": time.time(), "ergebnis": ergebnis})
+        self._schreibe(paare)
+
+    def setze_ergebnis(self, run_id: str, seq: int, ergebnis: str) -> None:
+        """Ergänze das Ergebnis nach dem Lauf (O15)."""
+        zeilen = self._zeilen()
+        for eintrag in zeilen:
+            if eintrag.get("paar") == f"{run_id}:{seq}":
+                eintrag["ergebnis"] = ergebnis
+                break
+        else:
+            zeilen.append({"paar": f"{run_id}:{seq}", "zeit": time.time(), "ergebnis": ergebnis})
+        self._schreibe(zeilen)
+
+    def saeubere(self) -> int:
+        """Entferne Einträge älter als `keep_s`; liefere die Zahl (O15)."""
+        grenze = time.time() - self.keep_s
+        zeilen = self._zeilen()
+        rest = [z for z in zeilen if float(z.get("zeit", 0)) >= grenze]
+        if len(rest) != len(zeilen):
+            self._schreibe(rest)
+        return len(zeilen) - len(rest)
 
     def kuerze(self, grenze: int) -> int:
-        """Entferne die ältesten Zeilen über der Grenze; liefere die Zahl (O15)."""
+        """Entferne die ältesten Einträge über eine Zahl; liefere die Zahl (Betreibermaß)."""
         zeilen = self._zeilen()
         if len(zeilen) <= grenze:
             return 0
-        rest = zeilen[-grenze:]
-        self.pfad.write_text("\n".join(rest) + "\n", encoding="utf-8")
-        return len(zeilen) - len(rest)
+        self._schreibe(zeilen[-grenze:])
+        return len(zeilen) - grenze
 
 
 class FarmDispatcher:
@@ -351,22 +384,36 @@ def _standard_sender(registry: FarmRegistry) -> Callable[[str, str, float], str]
     return senden
 
 
-def empfange_auftrag(text: str, *, store: RunStore, max_depth: int) -> str:
-    """Arbeiterseite: Marker prüfen, Doppelte abweisen, Text freigeben (O15, O16)."""
+@dataclass(frozen=True)
+class Empfang:
+    """Was der Arbeiter mit einer ankommenden Aufgabe tut (O15, O16)."""
+
+    text: str
+    lauf: str = ""
+    seq: int = 0
+    gespeichert: str | None = None
+
+
+def empfange_auftrag(text: str, *, store: RunStore, max_depth: int) -> Empfang:
+    """Marker prüfen, Wiederholung erkennen, Text freigeben (O15, O16)."""
     marker, rest, grund = lies_marker(text)
     if grund is not None:
         raise FarmDispatchError(grund)
     if marker is None:
-        return text
+        return Empfang(text=text)
     run_id, depth, seq = marker
     if depth >= max_depth:
         raise FarmDispatchError(f"Tiefe {depth} erreicht die Grenze {max_depth}")
     if ist_nachforderung(text):
-        return rest
-    if store.schon_bearbeitet(run_id, seq):
-        raise FarmDispatchError("schon bearbeitet")
+        return Empfang(text=rest, lauf=run_id, seq=seq)
+    eintrag = store.hole(run_id, seq)
+    if eintrag is not None:
+        gespeichert = eintrag.get("ergebnis")
+        if gespeichert:
+            return Empfang(text=rest, lauf=run_id, seq=seq, gespeichert=str(gespeichert))
+        raise FarmDispatchError("schon bearbeitet, Ergebnis steht noch aus")
     store.merke(run_id, seq)
-    return rest
+    return Empfang(text=rest, lauf=run_id, seq=seq)
 
 
 def budget_anpassen(total_budget_s: float, run_deadline_s: float) -> tuple[float, str | None]:

@@ -208,10 +208,10 @@ def test_o15_o16_empfang_prueft_marker_und_doppelte(tmp_path: Path) -> None:
     store = RunStore(tmp_path / "farm-runs.jsonl")
     text = f"{baue_marker('0123456789ab', 1, 2)}\nLöse das Rätsel."
 
-    assert empfange_auftrag(text, store=store, max_depth=3) == "Löse das Rätsel."
+    assert empfange_auftrag(text, store=store, max_depth=3).text == "Löse das Rätsel."
     with pytest.raises(FarmDispatchError) as doppelt:
-        empfange_auftrag(text, store=store, max_depth=3)
-    assert "schon bearbeitet" in str(doppelt.value)
+        empfange_auftrag(text, store=store, max_depth=3)  # ohne Ergebnis: gesperrt
+    assert "Ergebnis steht noch aus" in str(doppelt.value)
 
     with pytest.raises(FarmDispatchError) as tief:
         empfange_auftrag(f"{baue_marker('0123456789ab', 3, 1)}\nx", store=store, max_depth=3)
@@ -222,7 +222,7 @@ def test_o15_o16_empfang_prueft_marker_und_doppelte(tmp_path: Path) -> None:
     assert "unbrauchbar" in str(kaputt.value)
 
     # ohne Marker: unverändert, von außen gestartet
-    assert empfange_auftrag("nur Text", store=store, max_depth=3) == "nur Text"
+    assert empfange_auftrag("nur Text", store=store, max_depth=3).text == "nur Text"
 
 
 def test_o10_budget_unter_laufgrenze() -> None:
@@ -295,8 +295,9 @@ def test_anschluss_server_entfernt_marker_und_weist_doppelte_ab(
     assert agent.fragen == ["Löse das Rätsel."]  # Marker entfernt
 
     zweit = send(text)
-    assert "error" in zweit
-    assert "schon bearbeitet" in json.dumps(zweit, ensure_ascii=False)
+    # zweiter Aufruf: gespeichertes Ergebnis, kein zweiter Agentenlauf
+    assert "result" in zweit, zweit
+    assert agent.fragen == ["Löse das Rätsel."]
 
     tief = send(f"{baue_marker('0123456789ac', 3, 1)}\nx")
     assert "error" in tief
@@ -386,11 +387,11 @@ def test_o15_nachforderung_ist_erlaubt(tmp_path: Path) -> None:
 
     store = RunStore(tmp_path / "farm-runs.jsonl")
     erst = f"{baue_marker('0123456789ab', 1, 2)}\nLöse."
-    assert empfange_auftrag(erst, store=store, max_depth=3) == "Löse."
+    assert empfange_auftrag(erst, store=store, max_depth=3).text == "Löse."
 
     nach = f"{baue_marker('0123456789ab', 1, 2, nachforderung=True)}\nNochmal."
     assert ist_nachforderung(nach) is True
-    assert empfange_auftrag(nach, store=store, max_depth=3) == "Nochmal."
+    assert empfange_auftrag(nach, store=store, max_depth=3).text == "Nochmal."
     # kein zweiter Eintrag durch die Nachforderung
     assert len(store._zeilen()) == 1
 
@@ -406,3 +407,43 @@ def test_o15_verteiler_schickt_nachforderung_mit_nf(tmp_path: Path) -> None:
         assert ";nf=1]" in ohne.empfangen[1]
     finally:
         ohne.stop()
+
+
+def test_o15_wiederholung_liefert_das_gespeicherte_ergebnis(tmp_path: Path) -> None:
+    """Zweiter Aufruf mit gleichem Paar: gespeichertes Ergebnis, kein neuer Lauf (O15)."""
+    store = RunStore(tmp_path / "farm-runs.jsonl")
+    text = f"{baue_marker('0123456789ab', 1, 1)}\nLöse das Rätsel."
+
+    erst = empfange_auftrag(text, store=store, max_depth=3)
+    assert erst.lauf == "0123456789ab" and erst.seq == 1
+    assert erst.gespeichert is None
+    store.setze_ergebnis("0123456789ab", 1, "**Ergebnis**\n36")
+
+    zweit = empfange_auftrag(text, store=store, max_depth=3)
+    assert zweit.gespeichert == "**Ergebnis**\n36"
+    assert zweit.text == "Löse das Rätsel."
+
+
+def test_o15_ohne_ergebnis_gilt_als_schon_bearbeitet(tmp_path: Path) -> None:
+    """Eintrag ohne Ergebnis (Absturz mitten im Lauf) → Fehler, kein zweiter Lauf."""
+    store = RunStore(tmp_path / "farm-runs.jsonl")
+    text = f"{baue_marker('0123456789ab', 1, 2)}\nx"
+    empfange_auftrag(text, store=store, max_depth=3)
+    with pytest.raises(FarmDispatchError) as fehler:
+        empfange_auftrag(text, store=store, max_depth=3)
+    assert "Ergebnis steht noch aus" in str(fehler.value)
+
+
+def test_o15_haltbarkeitsfrist_entfernt_alte_eintraege(tmp_path: Path) -> None:
+    """Einträge älter als farm.run_keep_s fallen weg (O15)."""
+    store = RunStore(tmp_path / "farm-runs.jsonl", keep_s=10.0)
+    store.merke("aaaaaaaaaaa1", 1)
+    store.merke("aaaaaaaaaaa2", 1)
+
+    zeilen = store._zeilen()
+    zeilen[0]["zeit"] = __import__("time").time() - 1000
+    store._schreibe(zeilen)
+
+    assert store.saeubere() == 1
+    assert store.schon_bearbeitet("aaaaaaaaaaa1", 1) is False
+    assert store.schon_bearbeitet("aaaaaaaaaaa2", 1) is True

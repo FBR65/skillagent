@@ -33,7 +33,7 @@ Fehlschlägen je Anforderung wurde **nicht** beobachtet.
 | O12 | ein toter Arbeiter neben einem gesunden: gesunder Teil `ok`, toter Teil `nicht erreichbar`/`fehler` mit URL, Auftrag läuft durch | grün |
 | O13 | jeder Teil trägt `agent`, `status`, `text`, `ms`, `nachforderungen`, `fehlende`, `url` | grün |
 | O14 | `depth = 3` bei `max_depth = 3` → Fehler „Grenze 3", kein Aufruf | grün |
-| O15 | `RunStore`: Paar merken, zweites Mal erkennen, Kürzen auf drei Zeilen entfernt vier | grün (Funktion), **Server ruft sie nicht auf** |
+| O15 | `RunStore`: Paar merken, zweites Mal erkennen; **geänderte Fassung vom 2026-12-11**: Eintrag speichert das Ergebnis, ein zweiter Aufruf liefert es zurück (kein zweiter Modellaufruf), Einträge älter als `farm.run_keep_s` fallen beim Aufräumen weg | grün, siehe §5.2 |
 | O16 | Verteiler setzt `[farm:run=…;depth=…;seq=…]` als erste Zeile; Modelltext mit Marker → Fehler; kaputter Marker → „unbrauchbar"; `empfange_auftrag` weist Doppelte und zu große Tiefe ab | grün (Funktion), **Server ruft sie nicht auf** |
 | O17 | Antwort ohne `Ergebnis` → genau eine Nachforderung, zweiter Text nennt den Abschnitt | grün |
 | O18 | Antwort bleibt ohne Abschnitt → Status `format_fehlt`, fehlende Namen im Ergebnis, Auftrag läuft weiter | grün |
@@ -67,6 +67,27 @@ abgewiesen worden — die Formatprüfung hätte im Betrieb mit gesetzter Sperre 
 Behoben durch die Kennzeichnung aus O15: die Nachforderung trägt `;nf=1` im Marker, wird nicht
 gesperrt und nicht als zweites Paar eingetragen. Belege: `test_o15_nachforderung_ist_erlaubt`
 und `test_o15_verteiler_schickt_nachforderung_mit_nf`.
+
+## 5.2 Wiederholungssperre mit Ergebnis und Frist (2026-12-11, nach Franks Frage)
+
+Franks Frage: „Warum wird die Sperre nicht am Ende des Laufes aufgehoben?" Antwort: weil ein
+gelöschter Eintrag genau den Fall öffnet, den die Sperre schließt — der Arbeiter hat gerechnet,
+die Antwort geht auf dem Rückweg verloren, der Orchestrator wiederholt. Deshalb bleibt der
+Eintrag, aber er trägt jetzt das Ergebnis:
+
+| Verhalten | vorher | jetzt |
+|---|---|---|
+| zweiter Aufruf mit gleichem `(run_id, seq)` | Fehler „schon bearbeitet" | **gespeichertes Ergebnis**, kein Modellaufruf |
+| Eintrag ohne Ergebnis (Absturz im Lauf) | Fehler | Fehler „schon bearbeitet, Ergebnis steht noch aus" |
+| Wachstum | unbegrenzt, nur Betreiber leert | Einträge älter als `farm.run_keep_s` (7 Tage) fallen beim Aufräumen weg |
+| Nachforderung (`nf=1`) | nicht gesperrt | nicht gesperrt, wird nicht eingetragen |
+
+Belege: `test_o15_wiederholung_liefert_das_gespeicherte_ergebnis`,
+`test_o15_ohne_ergebnis_gilt_als_schon_bearbeitet`, `test_o15_haltbarkeitsfrist_entfernt_alte_eintraege`,
+`test_anschluss_server_entfernt_marker_und_weist_doppelte_ab` (zweiter Aufruf jetzt mit Ergebnis).
+
+Grenze, die bleibt: nach Ablauf der Frist rechnet ein wiederholter Aufruf neu. Das ist die
+zugesagte Haltbarkeit, keine Lücke — steht so in ORIS2.
 
 ## 5.1 Grenzen, die bleiben
 

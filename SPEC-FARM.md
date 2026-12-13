@@ -1,8 +1,8 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 5 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 8 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
-(`evidence/OST3.md`); OST4 bis OST6 sind offen.
+(`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14). OST4 bis OST6 sind offen.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -120,6 +120,7 @@ vorkommen. Gelesen wird sie von Orchestrator und Aufsicht vollständig; ein Arbe
 | `farm.part_timeout_s` | `120` | Zeit für einen Teil (O09) |
 | `farm.total_budget_s` | `240` | Gesamtzeit je Auftrag; darunter bleibt `api.run_deadline_s` (O10) |
 | `farm.max_workers` | `8` | Höchste Zahl der Arbeiter im Verzeichnis (O05) |
+| `farm.run_keep_s` | `604800` | Haltbarkeit der Wiederholungssperre je Arbeiter in Sekunden (O15); ältere Einträge fallen beim Start weg |
 | `farm.state_dir` | `./farm-state` | Ablage für Aufträge, Lauf-Kennungen, Protokolle (O20). Der Start gibt den aufgelösten absoluten Pfad aus (wie `SPEC.md` R136) |
 | `api.jwt_secret` | — | wie im Basissystem (R81); leer und `--http` → Fehler |
 | `api.allowed_hosts` | Bindepaar | `Host`-Prüfung wie im Basissystem (R88) |
@@ -167,7 +168,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | ID | Prüfung | Stufe |
 |---|---|---|
 | O14 | Jeder Auftrag trägt `run_id` (Zufallswert, 12 Hex) und `depth` (Start 0). `farm_dispatch` erhöht die Tiefe um eins und reicht `run_id` mit. Ein Aufruf mit `depth ≥ farm.max_depth` → `is_error=True` mit Grund, kein Aufruf | OST2 |
-| O15 | Empfängt ein Arbeiter eine Aufgabe mit einem Paar aus `run_id` und `seq` (Teilnummer), das er schon bearbeitet hat, antwortet er mit `is_error=True` und dem Grund „schon bearbeitet"; die Ausführung beginnt nicht. Zwei Teile desselben Auftrags an denselben Arbeiter haben verschiedene `seq` und laufen beide. Eine Nachforderung (O17) trägt dieselbe `seq` **und** `nachforderung=1` und ist deshalb erlaubt. Das Paar wird **beim Empfang** eingetragen, vor dem Modellaufruf, mit Zeitpunkt; damit ist ein Absturz mitten in der Ausführung kein zweiter Lauf. Grenze, benannt: nach einem Absturz gilt der Teil als bearbeitet und wird nicht wiederholt, bis ein Mensch die Datei bei stehenden Units leert. Die Paare stehen dauerhaft in `<memory_dir>/farm-runs.jsonl` (eine Zeile je Paar, Zeitpunkt); diese Datei ist von der Aufräumung in O22 **ausgenommen**; sie wird nur vom Betreiber geleert, und zwar bei stehenden Units (Reihenfolge in `skillagent farm stop`). Wächst sie über `farm.keep_runs` × `farm.max_parts` Zeilen, entfernt der Arbeiter beim Start die ältesten Zeilen bis zur Grenze und schreibt eine Warnzeile | OST2 |
+| O15 | Empfängt ein Arbeiter eine Aufgabe mit einem Paar aus `run_id` und `seq`, das er schon bearbeitet hat, antwortet er **mit dem gespeicherten Ergebnis** statt neu zu rechnen; ein zweiter Modellaufruf findet nicht statt. Das Paar wird **beim Empfang** mit Zeitpunkt eingetragen, das Ergebnis nach dem Lauf ergänzt. Einträge, die älter sind als `farm.run_keep_s` (Vorgabe 604800 s = 7 Tage), entfernt der Arbeiter beim Start — danach gilt ein wiederholter Aufruf wieder als neu. Zwei Teile desselben Auftrags an denselben Arbeiter haben verschiedene `seq` und laufen beide. Eine Nachforderung (O17) trägt dieselbe `seq` **und** `nf=1`, gilt nie als Wiederholung und wird nicht eingetragen. Die Ablage ist `<memory_dir>/farm-runs.jsonl`, eine Zeile je Paar mit `paar`, `zeit`, `ergebnis` | OST2 |
 | O16 | Kennung, Tiefe und Teilnummer reisen **im Auftragstext**, nicht in eigenen Kopfzeilen: die erste Zeile lautet `[farm:run=<12 hex>;depth=<n>;seq=<k>]`. **Diese Zeile schreibt `farm_dispatch` als Code**, nie das Modell (O08); ein Modelltext, der eine solche Zeile enthält, ist ein Fehler (`is_error=True`). Der empfangende Arbeiter entfernt die Zeile vor dem Modellaufruf. Fehlt sie, gilt die Aufgabe als von außen gestartet (neue Kennung, Tiefe 0, Teilnummer 0). Ist sie vorhanden, aber fehlerhaft (kein 12-Hex-Wert, `depth` oder `seq` keine Zahl, `depth` ≥ `farm.max_depth`), antwortet er mit `is_error=True` und Grund, ohne Ausführung. Test: vier Fälle — ohne Marker, gültig, kaputt, Modelltext mit Marker | OST2 |
 
 ### 6.4 Ergebnisvertrag zwischen den Agenten
@@ -254,7 +255,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | ID | Risiko | Gegenmaßnahme |
 |---|---|---|
 | ORIS1 | Das Modell zerlegt schlecht: ein Teil zu viel, ein Teil am falschen Arbeiter | Zerlegung im Skill mit Beispielen; `farm.max_parts` begrenzt; das Ergebnis nennt jeden Teil, ein Mensch sieht die Zerlegung (O13, O19) |
-| ORIS2 | Endlosschleife zwischen Agenten | Tiefenzähler (O14) und Wiederholungssperre je (`run_id`, `seq`) (O15); die Sperre steht dauerhaft in `farm-runs.jsonl` und übersteht einen Neustart der Units (O34). Grenze: wer die Datei im Betrieb leert, hebt die Sperre für alte Kennungen auf — deshalb nur bei stehenden Units leeren |
+| ORIS2 | Endlosschleife zwischen Agenten | Tiefenzähler (O14) und Wiederholungssperre je (`run_id`, `seq`) (O15); die Sperre steht dauerhaft in `farm-runs.jsonl` und übersteht einen Neustart der Units (O34). Ein wiederholter Aufruf nach Ablauf der Frist rechnet neu — das ist die Grenze der Haltbarkeit, keine Lücke |
 | ORIS3 | Ein Arbeiter hängt und blockiert den Auftrag | Frist je Teil (O09) und Gesamtbudget (O10, O29) |
 | ORIS4 | Ein Arbeiter wird zum Flaschenhals (ein Prozess, `max_turns`) | `farm.max_parts` und Fristen; bei Bedarf zwei Instanzen desselben Skills unter zwei Namen im Verzeichnis |
 | ORIS5 | Token im Verzeichnis wird vorgelesen, protokolliert oder aus der Datei gelesen | Tokens nur im Aufruf, nie im Text oder Protokoll (OI6); Protokoll maskiert Kopfzeilen wie im Basissystem. **`farm.toml` enthält die Tokens im Klartext** — Rechte `0600`, Eigentümer der Dienstnutzer; das ist eine akzeptierte Grenze, in der README genannt |
@@ -283,6 +284,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E11 | 2026-12-11 | OST2 ist gebaut, aber drei Anschlüsse fehlen (Arbeiterseite des Markers, Abschnittsprüfung am Korpus, Budgetprüfung im Startpfad); sie stehen in `evidence/OST2.md` §5 | §6.2, §6.3, §11 — Beleg, wörtlich: „OST2 Go" |
 | E12 | 2026-12-11 | Die drei Anschlüsse aus `evidence/OST2.md` sind geschlossen; beim Verdrahten kam eine Lücke in O15 ans Licht (Nachforderung wäre gesperrt worden) und ist mit `;nf=1` behoben | §6.2, §6.3, §11 — Beleg, wörtlich: „Schliesse die drei Anschlüsse" |
 | E13 | 2026-12-11 | OST3 ist gebaut und belegt: Ablage je Auftrag, `run_id` im `tools.log`, Aufbewahrung nach jedem Lauf (`evidence/OST3.md`) | §6.5, §11 — Beleg, wörtlich: „OST3 Freigabe" |
+| E14 | 2026-12-11 | Die Wiederholungssperre speichert das Ergebnis und hat eine Haltbarkeitsfrist `farm.run_keep_s` (7 Tage); Einträge werden nicht am Laufende gelöscht, weil ein verlorener Rückweg sonst doppelt rechnet | §5, O15, ORIS2 — Beleg, wörtlich: „Ergebnis mitspeichern und Haltbarkeitsfrist" |
 
 ### 10.2 Offen
 
@@ -351,6 +353,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 8 | 2026-12-11 | O15 geändert (E14): Eintrag mit Ergebnis, Antwort aus dem Eintrag, Frist `farm.run_keep_s`; §5 und ORIS2 nachgezogen |
 | 7 | 2026-12-11 | OST3 gebaut und belegt (E13) |
 | 6 | 2026-12-11 | Die drei Anschlüsse geschlossen (E12): Arbeiterseite im `a2a_server`, Abschnittsprüfung aus dem Korpus, Budgetprüfung in `baue_verteiler`. Nachforderung mit `;nf=1` gegen die Sperre abgesichert |
 | 5 | 2026-12-11 | OST2 gebaut und belegt (E11); die drei fehlenden Anschlüsse sind benannt, nicht verdeckt |
