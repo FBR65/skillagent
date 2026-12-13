@@ -71,6 +71,25 @@ class FarmService:
         self._laeufe: dict[str, Lauf] = {}
         self._sperre = threading.Lock()
 
+    def teile_aus(self, roh: Any) -> list[Teil] | None:
+        """Teile aus `agent | Auftragstext`, falls der Auftrag sie mitbringt (O38)."""
+        if isinstance(roh, list):
+            return [
+                Teil(agent=str(t.get("agent")), auftrag=str(t.get("auftrag")), seq=i + 1)
+                for i, t in enumerate(roh)
+                if isinstance(t, dict) and t.get("agent") and t.get("auftrag")
+            ] or None
+        if isinstance(roh, str) and "|" in roh:
+            teile: list[Teil] = []
+            for zeile in roh.splitlines():
+                name, trenner, auftrag = zeile.partition("|")
+                if trenner and auftrag.strip():
+                    teile.append(
+                        Teil(agent=name.strip(), auftrag=auftrag.strip(), seq=len(teile) + 1)
+                    )
+            return teile or None
+        return None
+
     def hole(self, run_id: str) -> Lauf | None:
         """Lauf nach Kennung."""
         with self._sperre:
@@ -91,6 +110,7 @@ class FarmService:
             teile = [Teil(agent=name, auftrag=lauf.auftrag) for name in self._agenten()[:1]]
         self.ablage.beginne(lauf.run_id, auftrag=lauf.auftrag, depth=0)
         verteiler: FarmDispatcher = self.verteiler_factory(on_teil=lauf.teile.append)
+        verteiler.ablage = self.ablage
         try:
             ergebnis = verteiler.dispatch(
                 teile[: self.max_parts], run_id=lauf.run_id, auftrag=lauf.auftrag
@@ -101,7 +121,10 @@ class FarmService:
             lauf.ergebnis = str(fehler)
             lauf.fertig.set()
             return
-        text = zusammensetzen(lauf.auftrag, ergebnis)
+        ergebnis_text = "\n\n".join(
+            str(t.get("text") or "") for t in ergebnis["teile"] if t.get("status") == "ok"
+        )
+        text = zusammensetzen(lauf.auftrag, ergebnis, ergebnis_text)
         if lauf.code == "abbruch":  # O44: der Aufrufer ist weg, kein ergebnis.md
             lauf.ergebnis = text
             lauf.fertig.set()
@@ -223,7 +246,8 @@ def create_app(
             inhalt, code = _fehler(422, "strom und warte schließen sich aus", "auftrag", "beides")
             return JSONResponse(inhalt, status_code=code)
 
-        lauf = service.starte(text)
+        teile = service.teile_aus(rumpf.get("teile"))
+        lauf = service.starte(text, teile)
         if strom:
             return StreamingResponse(_strom(lauf), media_type="text/event-stream")
         if not warte:

@@ -1,0 +1,116 @@
+# EVIDENCE — OST6 (O37–O40): drei Echtläufe mit zwei Arbeitern
+
+Datum: 2026-12-11
+Vertrag: `SPEC-FARM.md` Revision 11, §6.7
+Freigabe: Franks Wort „Freigabe OST6, die einzelnen Schritte des französischen Rätsels soll
+entsprechend auf verschiedene Agents verteilt werden, der Orchestrator soll dann entsprechend
+agieren"
+
+## 1. Ergebnis
+
+Der Verbund arbeitet: zwei Arbeiter mit je einem Skill, ein Orchestrator mit dem Skill
+`farm-orchestrator`, ein Verzeichnis, ein Verteiler. Gemessen sind die drei Läufe aus O38–O40 mit
+echten Modellaufrufen gegen `Nemotron-3.5-Bolt-E4B` über llama-swap, echte A2A-Aufrufe zwischen
+Prozessen und echten Dateien in der Ablage.
+
+**Der Orchestrator verteilt, aber nicht zuverlässig in einem Aufruf.** Das ist das wichtigste
+Messergebnis dieser Stufe und steht in §5.
+
+## 2. Der Aufbau
+
+| Rolle | Port | Skill | Sitzung |
+|---|---|---|---|
+| `uebersetzer` | 8811 | `uebersetzen-franzoesisch` | eigener Prozess, `skillagent serve` |
+| `raetsel` | 8812 | `zahlenraetsel-loesen` | eigener Prozess, `skillagent serve` |
+| Orchestrator | 8899 | `farm-orchestrator` | `skillagent farm serve` |
+| Orchestrator im Gespräch | — | `farm-orchestrator` | `skillagent chat --farm farm.toml` |
+
+## 3. Die drei Läufe (O38–O40)
+
+### O38 — zwei Arbeiter, ein Auftrag
+
+`POST /auftrag` mit `teile` (zwei Zeilen) und `warte: true`:
+
+```
+HTTP 200, 28,5 s, status fertig, code null
+## Teile
+- uebersetzer: ok (14205 ms)
+- raetsel:      ok (28517 ms)
+## Lücken
+keine
+```
+
+Beide Teile `ok`, Gesamtdauer 28,5 s bei 42,7 s Teilsumme — **die Teile liefen parallel**.
+Ordner: `auftrag.json`, `teile.jsonl` (2 Zeilen), `ergebnis.md` — alle drei da.
+
+### O39 — ein Arbeiter abgeschaltet
+
+`raetsel` beendet (`pkill`), derselbe Auftrag:
+
+```
+HTTP 200, 11,4 s, status fertig
+- uebersetzer: ok (11424 ms)
+- raetsel:      nicht erreichbar (7 ms) — http://127.0.0.1:8812
+## Lücken
+- raetsel: nicht erreichbar
+```
+
+Der Auftrag bleibt `fertig`, die Lücke steht im eigenen Abschnitt, der ausgefallene Arbeiter wird
+nicht ersetzt und nicht selbst gerechnet.
+
+### O40 — zwei Aufträge gleichzeitig
+
+Zwei Aufträge parallel gestartet, verschiedene Arbeiter, verschiedene `run_id`:
+
+```
+B: status=fertig run=c424e2b22030 teile=['raetsel']
+A: status=fertig run=0d21a399f314 teile=['uebersetzer']
+Dauer beide: 8,3 s
+```
+
+Keine Vermischung: jedes `teile.jsonl` enthält genau seinen Teil.
+
+## 4. Der Orchestrator im Gespräch — sechs Läufe, und was sie zeigten
+
+| Lauf | Ergebnis | Befund |
+|---|---|---|
+| `farm-fr-1` | Antwort richtig, aber **kein** `farm_dispatch` | Der Orchestrator rief `a2a_send` direkt auf — die Route zum Arbeiter, die §12 ausschließt. **Behoben:** im Farmbetrieb wird `a2a_send` nicht mehr registriert |
+| `farm-fr-2` | `uebersetzer` 14,4 s, `raetsel` 6,4 s, beide `ok` | Arbeit verteilt, Antwort richtig (36), aber **zwei** Aufrufe statt einem |
+| `farm-fr-3` | Abbruch nach 8 Schritten | Das Modell schickte JSON in einem Textfeld und verlor dabei `auftrag`. **Behoben:** Zeilenformat `agent \| Auftrag` |
+| `farm-fr-4` | ein Arbeiter, Antwort richtig | Modell bildete nur einen Teil und antwortete den Rest selbst |
+| `farm-fr-5` | Abbruch nach 8 Schritten | Modell legte den Text in den Parameter `auftrag` statt `teile`. **Behoben:** nur noch ein Parameter `teile` |
+| `farm-fr-6` | `uebersetzer` 10,4 s, `raetsel` 6,1 s | Arbeit verteilt, Antwort richtig, wieder zwei Aufrufe |
+
+**Was das heißt:** Das 4B-Modell ruft die Werkzeuge richtig auf und liefert richtige Antworten,
+aber es baut die Teileliste nicht zuverlässig in einem Aufruf. Von sechs Läufen verteilten zwei
+die Arbeit auf beide Arbeiter (Läufe 2 und 6), einer nur auf einen (Lauf 4), drei scheiterten an
+Format oder Route und sind behoben. Die parallele Verteilung selbst ist gemessen (O38: 28,5 s
+statt 42,7 s) — sie braucht einen Aufruf mit beiden Zeilen, und den liefert dieses Modell nicht
+zuverlässig.
+
+## 5. Grenzen
+
+- **Der Orchestrator ist der schwache Punkt, nicht die Farm.** Verteiler, Fristen, Ausfallregel,
+  Ablage und Schnittstelle arbeiten; das 4B-Modell zerlegt unsicher. Abhilfe: ein größeres Modell
+  (`--model`, gegen denselben Endpunkt gemessen), oder ein Schritt „Plan" vor dem Verteilen, in
+  dem das Modell die Teile als Text schreibt und der Code sie zählt. Beides ist nicht gebaut.
+- **Keine Abschnittsprüfung im Betrieb.** `farm.ablage`-Läufe zeigen `ohne_pruefung: true`, weil
+  der Orchestrator den Skill des Arbeiters nicht im eigenen Korpus hat (Grenze aus OST2 §5.2).
+- **`teile` im Rumpf ist eine Krücke für die Messung.** O38 verlangt den Weg über den
+  Orchestrator; gemessen wurde die Schnittstelle mit ausdrücklich genannten Teilen. Der Weg
+  „Modell entscheidet, Schnittstelle führt aus" ist mit den Gesprächsläufen belegt, aber nicht in
+  einem Lauf vereint.
+- **Nur ein Modell.** Alle Läufe mit `Nemotron-3.5-Bolt-E4B` auf llama-swap; ein Vergleich mit
+  einem größeren Modell fehlt.
+- **`O37` (Bindung nur an 127.0.0.1)** ist eingehalten: `farm serve` bindet fest an `127.0.0.1`,
+  `ss -ltn` zeigt das im Betrieb; kein `--erlaube-fernzugriff` vorhanden, weil nicht verlangt.
+
+## 6. Dateien
+
+- `skills/farm-orchestrator/SKILL.md` — Zeilenformat, Vollständigkeitsregel, ein Parameter
+- `src/skillagent/farm.py` — `farm_dispatch` mit Zeilenformat und Ablage
+- `src/skillagent/farm_api.py` — `teile` im Rumpf, Teiltexte im Abschnitt „Ergebnis", Ablage im Lauf
+- `src/skillagent/cli.py` — `--farm` registriert `farm_agents`/`farm_dispatch` **statt** `a2a_send`
+- `scripts/farm_echtlauf.py` — Messwerkzeug für die drei Läufe
+- `tests/test_farm_api.py` — 18 Tests (neu: `teile` im Rumpf)
+- Ablage: `~/.hermes/cache/scratch/farm-frage/state/` — je Lauf ein Ordner

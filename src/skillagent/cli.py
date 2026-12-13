@@ -81,6 +81,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--yes", action="store_true", help="Bestätigung für pull-image.")
     parser.add_argument("--toml", help="Pfad zur TOML-Datei (wie --config).")
     parser.add_argument("--registry", help="Pfad der farm.toml (Vorgabe: ./farm.toml).")
+    parser.add_argument("--farm", help="farm.toml; gibt dem Agenten farm_agents und farm_dispatch.")
     parser.add_argument("--state", help="Ablage der Farm (Vorgabe: ./farm-state).")
     parser.add_argument("--port", type=int, help="Port der Farm-Schnittstelle.")
     parser.add_argument("--dry-run", action="store_true", help="Nur zeigen, was gestartet würde.")
@@ -109,6 +110,7 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "ttl": args.ttl,
         "yes": bool(args.yes),
         "registry": args.registry,
+        "farm": args.farm,
         "state": args.state,
         "port": args.port,
         "dry_run": bool(args.dry_run),
@@ -123,7 +125,7 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
     return out
 
 
-def build_agent(config: AgentConfig, session: str) -> Agent:
+def build_agent(config: AgentConfig, session: str, farm: str | None = None) -> Agent:
     """Wire the real agent from a configuration."""
     client = ChatClient(
         base_url=config.base_url,
@@ -166,7 +168,13 @@ def build_agent(config: AgentConfig, session: str) -> Agent:
                 skill_dirs={s.name: s.path.parent if s.path.is_file() else s.path for s in geladen},
             )
         )
-    registry.register(a2a_tool(config.a2a_peers))
+    if farm:
+        from skillagent.farm import farm_tools, lade_registry
+
+        farm_registry = lade_registry(Path(farm).expanduser())
+        registry.add_all(farm_tools(farm_registry))
+    else:
+        registry.register(a2a_tool(config.a2a_peers))
     clients, mcp_warnings = start_servers(
         [McpServerConfig(**eintrag) for eintrag in config.mcp_servers]
     )
@@ -590,7 +598,7 @@ def main(argv: Sequence[str] | None = None, agent: Any | None = None) -> int:
         except LockError as fehler:
             print(str(fehler), file=sys.stderr)
             return 1
-        agent = build_agent(config, args["session"])
+        agent = build_agent(config, args["session"], args.get("farm"))
 
     if args["once"]:
         frage = str(args["once"])

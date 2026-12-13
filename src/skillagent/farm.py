@@ -234,51 +234,86 @@ def farm_tools(registry: FarmRegistry) -> list[Any]:
         """Listet die Arbeiter im Verzeichnis mit Adresse, Fähigkeiten und Erreichbarkeit."""
         return farm_agents_text(registry)
 
-    def farm_dispatch(teile: str = "", auftrag: str = "") -> str:
+    def farm_dispatch(teile: str = "") -> str:
         """Verteilt Teile an die Arbeiter der Farm und liefert das zusammengesetzte Ergebnis.
 
-        `teile` ist JSON: [{"agent": "name", "auftrag": "Text"}]. Ein Aufruf, alle Teile.
+        `teile` hat eine Zeile je Teil: `agent | Auftragstext`. Alle Teile in einem Aufruf.
         """
-        import json as _json
-
-        from skillagent.farm_dispatch import (
-            FarmDispatchError,
-            Teil,
-            baue_verteiler,
-            zusammensetzen,
-        )
-
-        try:
-            roh = _json.loads(teile or "[]")
-        except _json.JSONDecodeError as fehler:
-            return f"Fehler: 'teile' ist kein JSON ({fehler})"
-        if not isinstance(roh, list) or not roh:
-            return "Fehler: 'teile' muss eine nichtleere Liste sein"
-        try:
-            liste = [
-                Teil(agent=str(t.get("agent")), auftrag=str(t.get("auftrag")), seq=nummer + 1)
-                for nummer, t in enumerate(roh)
-                if isinstance(t, dict)
-            ]
-        except AttributeError:
-            return "Fehler: jeder Teil braucht 'agent' und 'auftrag'"
-        verteiler, warnungen = baue_verteiler(registry)
         import uuid as _uuid
 
+        from skillagent.farm_ablage import LaufAblage
+        from skillagent.farm_dispatch import FarmDispatchError, baue_verteiler, zusammensetzen
+
+        liste = _teile_lesen(teile)
+        if isinstance(liste, str):
+            return liste
+        auftrag = "\n".join(t.auftrag for t in liste)
+        ablage = LaufAblage(registry.settings.state_dir, keep_runs=registry.settings.keep_runs)
+        verteiler, warnungen = baue_verteiler(registry)
+        verteiler.ablage = ablage
         run_id = _uuid.uuid4().hex[:12]
+        ablage.beginne(run_id, auftrag=auftrag, depth=0)
         try:
-            ergebnis = verteiler.dispatch(liste, run_id=run_id, auftrag=auftrag or "")
+            ergebnis = verteiler.dispatch(liste, run_id=run_id, auftrag=auftrag)
         except FarmDispatchError as fehler:
             return f"Fehler: {fehler}"
         ergebnis_text = "\n\n".join(
             str(t.get("text") or "") for t in ergebnis["teile"] if t.get("status") == "ok"
         )
-        text = zusammensetzen(auftrag or "", ergebnis, ergebnis_text)
+        text = zusammensetzen(auftrag, ergebnis, ergebnis_text)
+        verteiler.beende(run_id, text)
         if warnungen:
             text += "\n\nWarnung: " + "; ".join(warnungen)
-        return text
+        return f"Lauf {run_id}\n\n" + text
 
     return [tool()(farm_agents), tool()(farm_dispatch)]
+
+
+def _teile_lesen(teile: str) -> list[Any] | str:
+    """Lies Teile aus Zeilen `agent | Auftragstext` (JSON-Liste wird weiter unterstützt)."""
+    from skillagent.farm_dispatch import Teil
+
+    roh = (teile or "").strip()
+    if not roh:
+        return "Fehler: 'teile' ist leer. Erwartet wird eine Zeile je Teil: `agent | Auftragstext`."
+    liste: list[Teil] = []
+    if roh.startswith("[") or roh.startswith("{"):
+        try:
+            daten = json.loads(roh)
+        except json.JSONDecodeError as fehler:
+            return (
+                f"Fehler: 'teile' ist kein gültiges JSON ({fehler}). Erwartet wird eine Zeile je "
+                f"Teil: `agent | Auftragstext`."
+            )
+        if isinstance(daten, dict):
+            daten = daten.get("teile", [])
+        if isinstance(daten, str):
+            daten = [daten]
+        if not isinstance(daten, list):
+            daten = []
+        for eintrag in daten:
+            if isinstance(eintrag, dict) and "agent" in eintrag and "auftrag" in eintrag:
+                liste.append(
+                    Teil(
+                        agent=str(eintrag["agent"]),
+                        auftrag=str(eintrag["auftrag"]),
+                        seq=len(liste) + 1,
+                    )
+                )
+    else:
+        for zeile in roh.splitlines():
+            if not zeile.strip():
+                continue
+            name, trenner, text = zeile.partition("|")
+            if not trenner or not text.strip():
+                return (
+                    "Fehler: Zeile ohne '|' gefunden. Jede Zeile hat die Form "
+                    "`agent | Auftragstext`, zum Beispiel `uebersetzer | Übersetze: …`."
+                )
+            liste.append(Teil(agent=name.strip(), auftrag=text.strip(), seq=len(liste) + 1))
+    if not liste:
+        return "Fehler: kein Teil erkannt. Jede Zeile hat die Form `agent | Auftragstext`."
+    return liste
 
 
 def farm_agents_json(registry: FarmRegistry) -> str:

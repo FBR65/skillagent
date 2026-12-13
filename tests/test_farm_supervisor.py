@@ -54,8 +54,8 @@ def test_o33_farm_dispatch_als_werkzeug(tmp_path: Path) -> None:
         reg.add_all(farm_tools(registry))
         assert reg.names() == ["farm_agents", "farm_dispatch"]
 
-        teile = json.dumps([{"agent": "a0", "auftrag": "Löse das Rätsel."}])
-        text = reg.dispatch("farm_dispatch", json.dumps({"teile": teile, "auftrag": "Rätsel"})).text
+        teile = "a0 | Löse das Rätsel."
+        text = reg.dispatch("farm_dispatch", json.dumps({"teile": teile})).text
         assert "## Auftrag" in text
         assert "## Teile" in text
         assert "36" in text
@@ -73,7 +73,7 @@ def test_o33_unbekannter_arbeiter_als_klartextfehler(tmp_path: Path) -> None:
     registry = _registry(tmp_path, "http://127.0.0.1:1")
     reg = Registry()
     reg.add_all(farm_tools(registry))
-    teile = json.dumps([{"agent": "gibtsnicht", "auftrag": "x"}])
+    teile = "gibtsnicht | x"
     text = reg.dispatch("farm_dispatch", json.dumps({"teile": teile})).text
     assert text.startswith("Fehler:")
     assert "a0" in text

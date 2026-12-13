@@ -289,3 +289,21 @@ def test_o31_agenten_ueber_die_cli(tmp_path: Path, arbeiter: Any, capsys: Any) -
     assert main(["farm", "agents", "--registry", str(pfad)]) == 0
     aus = capsys.readouterr().out
     assert "a0" in aus and "erreichbar: ja" in aus
+
+
+def test_o38_teile_aus_dem_rumpf(tmp_path: Path, arbeiter: Any) -> None:
+    """`teile` im Rumpf: eine Zeile je Arbeiter, beide Teile im Ergebnis (O38)."""
+    client = _client(tmp_path, arbeiter)
+    antwort = client.post(
+        "/auftrag",
+        json={
+            "auftrag": "Übersetze das Rätsel.",
+            "teile": "a0 | Löse das Rätsel.\na0 | Prüfe die Lösung.",
+            "warte": True,
+        },
+        headers=_auth(),
+    )
+    assert antwort.status_code == 200
+    daten = antwort.json()
+    assert daten["status"] == "fertig"
+    assert (daten["ergebnis"] or "").count("- a0: ok") == 2

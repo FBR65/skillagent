@@ -42,7 +42,7 @@ def test_cli_builds_the_agent_when_none_is_given(
     config: AgentConfig, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(cli, "load_config", lambda **kwargs: config)
-    monkeypatch.setattr(cli, "build_agent", lambda cfg, session: _Agent())
+    monkeypatch.setattr(cli, "build_agent", lambda cfg, session, farm=None: _Agent())
     code = cli.main(["--once", "frage", "--session", "s2", "--model", "m", "--profile", "local"])
     assert code == 0
     assert "Antwort: ok" in capsys.readouterr().out

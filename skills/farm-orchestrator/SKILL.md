@@ -36,14 +36,34 @@ Nimm nur Arbeiter, die `erreichbar: ja` zeigen. Ist keiner erreichbar, antworte 
 - Schreibe in `auftrag` eines Teils alles, was der Arbeiter braucht: den Text, die Frage, die
   Bedingung. Der Arbeiter kennt den Gesamtauftrag nicht.
 - Höchstens `farm.max_parts` Teile, wie das Verzeichnis sie erlaubt.
+- `teile` ist **immer** eine JSON-Liste von Objekten, nie ein einzelner Text. Ein Text an dieser
+  Stelle ist ein Fehler und wird abgewiesen.
 
 ## Verteilen
 
-Rufe `farm_dispatch` **einmal** mit allen Teilen auf:
+Rufe `farm_dispatch` **genau einmal** mit **allen** Teilen auf. Das Werkzeug hat **einen**
+Parameter: `teile`. Es gibt keinen Parameter `auftrag`. Ein Aufruf je Arbeiter ist ein Fehler:
+dann laufen die Teile nacheinander statt parallel.
 
-```json
-{"auftrag": "der Auftrag im Wortlaut", "teile": [{"agent": "name", "auftrag": "Text"}]}
+`teile` hat **eine Zeile je Teil**, in der Form `agent | Auftragstext`:
+
 ```
+<name-aus-farm_agents> | <vollständiger Auftrag für diesen Arbeiter>
+<name-aus-farm_agents> | <vollständiger Auftrag für diesen Arbeiter>
+```
+
+Kein JSON, keine Klammern, keine Anführungszeichen um die Zeilen. Der Teil nach `|` ist der
+vollständige Auftrag für diesen Arbeiter; er kennt den Gesamtauftrag nicht.
+
+### Vollständigkeit: alle Schritte in einem Aufruf
+
+Der Auftrag hat so viele Teile, wie er Schritte hat. Ein Rätsel zum Beispiel braucht **zwei**:
+übersetzen und lösen. Schreibe **beide** Zeilen in **einen** Aufruf, bevor du antwortest. Ein
+Aufruf mit nur einem Teil lässt die Arbeit liegen, und deine Antwort ist dann eine Lücke, kein
+Ergebnis.
+
+Prüfe vor dem Absenden: Steht für jeden Schritt, den der Auftrag verlangt, eine Zeile da? Fehlt
+eine, ergänze sie — rufe nicht erneut mit demselben Teil auf.
 
 Das Werkzeug arbeitet parallel, hält die Fristen und liefert je Teil einen Zustand: `ok`,
 `format_fehlt`, `nicht erreichbar`, `zeitueberschreitung`, `fehler`.
