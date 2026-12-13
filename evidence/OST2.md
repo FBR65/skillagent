@@ -51,18 +51,30 @@ nach 0,5 s ab, Gesamtbudget 0,3 s liefert Teilergebnis nach 0,3 s.
 | Lint | `uv run ruff check .` | All checks passed |
 | Format | `uv run ruff format --check .` | 118 Dateien unverändert |
 
-## 5. Offene Punkte, die vor OST5 zu schließen sind
+## 5. Die drei Anschlüsse sind geschlossen (2026-12-11, nachgezogen)
 
-1. **Arbeiterseite des Markers.** `a2a_server.py` muss beim Empfang einer Aufgabe
-   `empfange_auftrag(text, store=RunStore(<memory_dir>/farm-runs.jsonl), max_depth=…)` aufrufen
-   und den Fehler als JSON-RPC-Fehler zurückgeben. Ohne das ist die Wiederholungssperre (O15)
-   und die Marker-Entfernung (O16) im Betrieb nicht wirksam.
-2. **Abschnittsprüfung an den Korpus.** Der Verteiler bekommt `abschnitte` als Funktion. Im
-   Betrieb muss sie aus dem Skill des Arbeiters kommen; liegt der Skill nicht im Korpus des
-   Orchestrators, entfällt die Prüfung — das ist eine Grenze, keine Lücke, aber sie muss im
-   Betrieb sichtbar sein.
-3. **Budgetprüfung beim Start.** `budget_anpassen` gehört in den Startpfad (OST5), inklusive
-   Warnzeile im Protokoll.
+| Anschluss | Umsetzung | Beleg |
+|---|---|---|
+| Arbeiterseite des Markers | `A2AApp` nimmt `farm_runs` und `farm_max_depth`; beide Empfangswege (Strom und JSON) rufen `_farm_empfang` auf, das `empfange_auftrag` ausführt. Marker wird entfernt, ein zweiter Aufruf mit demselben `(run_id, seq)` endet als JSON-RPC-Fehler „schon bearbeitet", zu große Tiefe als „Grenze 3" | `test_anschluss_server_entfernt_marker_und_weist_doppelte_ab` |
+| Abschnittsprüfung am Korpus | `abschnitte_aus_korpus(registry, korpus)` bildet Arbeiter → Skill → Pflichtabschnitte; `baue_verteiler` verkabelt es. Fehlt der Skill im Korpus, trägt das Teil `ohne_pruefung: true` — die Grenze ist sichtbar, nicht still | `test_anschluss_abschnitte_kommen_aus_dem_korpus`, `test_anschluss_ohne_korpus_ist_im_ergebnis_sichtbar` |
+| Budgetprüfung im Startpfad | `FarmSettings` liest `max_parts`, `part_timeout_s`, `total_budget_s`, `keep_runs`, `state_dir` aus `[farm]`; `baue_verteiler` ruft `budget_anpassen` auf und gibt die Warnzeile zurück | `test_anschluss_budget_wird_beim_bauen_geprueft` |
+
+Damit sind 500 Tests grün (vorher 494), mypy und ruff unverändert sauber.
+
+**Ein Fehler beim Verdrahten gefunden und behoben:** Die Nachforderung aus O17 trug dieselbe
+`seq` wie der erste Aufruf und wäre von der Wiederholungssperre als „schon bearbeitet"
+abgewiesen worden — die Formatprüfung hätte im Betrieb mit gesetzter Sperre nie gegriffen.
+Behoben durch die Kennzeichnung aus O15: die Nachforderung trägt `;nf=1` im Marker, wird nicht
+gesperrt und nicht als zweites Paar eingetragen. Belege: `test_o15_nachforderung_ist_erlaubt`
+und `test_o15_verteiler_schickt_nachforderung_mit_nf`.
+
+## 5.1 Grenzen, die bleiben
+
+1. **`RunStore` muss noch an die Laufzeit gereicht werden.** Der Server kann die Sperre, aber
+   der Startpfad (OST5) baut ihn noch nicht aus `memory_dir` und `farm.keep_runs`; bis dahin
+   läuft der Server ohne Sperre, so als wäre `farm_runs=None` gesetzt.
+2. **Der Startpfad fehlt weiter.** `RunStore` und `farm_keep_runs` werden erst in OST5 aus
+   `memory_dir` gebaut und an `A2AApp` gereicht; bis dahin läuft ein Arbeiter ohne Sperre.
 4. **Killt keine Fäden.** Ein Teil, der beim Budgetende läuft, schreibt sein Ergebnis erst an
    seiner eigenen Frist (O09 verlangt genau das, deshalb kein Mangel, aber der Betrieb muss
    wissen, dass ein Prozess kurzzeitig weiterarbeitet).

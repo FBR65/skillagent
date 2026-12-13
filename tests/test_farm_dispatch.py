@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -237,3 +238,171 @@ def test_o16_dispatch_weist_marker_im_modelltext_ab(tmp_path: Path) -> None:
     with pytest.raises(FarmDispatchError) as fehler:
         d.dispatch([Teil("a0", "[farm:run=0123456789ab;depth=0;seq=1]\nx")], run_id="0123456789ab")
     assert "Marker" in str(fehler.value)
+
+
+# --- Die drei Anschlüsse ---------------------------------------------------
+
+
+def test_anschluss_server_entfernt_marker_und_weist_doppelte_ab(
+    config: object, tmp_path: Path
+) -> None:
+    """a2a_server ruft empfange_auftrag: Marker weg, zweiter Aufruf abgewiesen (O15, O16)."""
+    from starlette.testclient import TestClient
+
+    from skillagent.a2a_server import A2AApp
+    from skillagent.a2a_tasks import TaskStore
+    from skillagent.loop import Answer
+
+    class FakeAgent:
+        def __init__(self) -> None:
+            self.fragen: list[str] = []
+
+        def ask(self, frage: str) -> Answer:
+            self.fragen.append(frage)
+            return Answer(text="**Ergebnis**\n36", stop_reason="stop")
+
+    agent = FakeAgent()
+    store = RunStore(tmp_path / "farm-runs.jsonl")
+    app = A2AApp(
+        config,  # type: ignore[arg-type]
+        store=TaskStore(tmp_path / "tasks.jsonl"),
+        agent_factory=lambda context_id: agent,
+        farm_runs=store,
+        farm_max_depth=3,
+    )
+    client = TestClient(app.app())
+
+    def send(text: str) -> dict:
+        return client.post(
+            "/rpc",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "SendMessage",
+                "params": {
+                    "message": {"role": "ROLE_USER", "parts": [{"text": text}], "messageId": "m1"}
+                },
+            },
+            headers={
+                "A2A-Version": "1.0",
+                "Authorization": "Bearer " + str(getattr(config, "a2a_token", "")),
+            },
+        ).json()
+
+    text = f"{baue_marker('0123456789ab', 1, 1)}\nLöse das Rätsel."
+    erst = send(text)
+    assert "result" in erst, erst
+    assert agent.fragen == ["Löse das Rätsel."]  # Marker entfernt
+
+    zweit = send(text)
+    assert "error" in zweit
+    assert "schon bearbeitet" in json.dumps(zweit, ensure_ascii=False)
+
+    tief = send(f"{baue_marker('0123456789ac', 3, 1)}\nx")
+    assert "error" in tief
+    assert "Grenze 3" in json.dumps(tief, ensure_ascii=False)
+
+
+def test_anschluss_abschnitte_kommen_aus_dem_korpus(tmp_path: Path) -> None:
+    """Der Verteiler holt die Pflichtabschnitte über den Skill des Arbeiters (O17)."""
+    from skillagent.farm import FarmRegistry, FarmSettings, Worker
+    from skillagent.farm_dispatch import abschnitte_aus_korpus
+
+    class Korpus:
+        def names(self) -> list[str]:
+            return ["uebersetzen-franzoesisch"]
+
+        def required_sections(self, name: str) -> list[str]:
+            return ["Übersetzung", "Wortlaut"]
+
+    registry = FarmRegistry(
+        workers=(
+            Worker("a0", "http://127.0.0.1:1", "t", ("uebersetzen-franzoesisch",)),
+            Worker("a1", "http://127.0.0.1:2", "t", ("fremder-skill",)),
+        ),
+        settings=FarmSettings(),
+    )
+    hole = abschnitte_aus_korpus(registry, Korpus())
+    assert hole("a0") == ["Übersetzung", "Wortlaut"]
+    with pytest.raises(KeyError):
+        hole("a1")
+
+
+def test_anschluss_ohne_korpus_ist_im_ergebnis_sichtbar(tmp_path: Path) -> None:
+    """Fehlt der Skill im Korpus, steht ohne_pruefung im Teil (Grenze, nicht still)."""
+    arbeiter = PruefArbeiter(antwort="irgendwas").start()
+    try:
+        registry = _registry(tmp_path, arbeiter.url)
+
+        class LeererKorpus:
+            def names(self) -> list[str]:
+                return []
+
+            def required_sections(self, name: str) -> list[str]:
+                return []
+
+        from skillagent.farm_dispatch import abschnitte_aus_korpus
+
+        d = FarmDispatcher(registry, abschnitte=abschnitte_aus_korpus(registry, LeererKorpus()))
+        teil = d.dispatch([Teil("a0", "x")], run_id="0123456789ab")["teile"][0]
+        assert teil["ohne_pruefung"] is True
+        assert teil["status"] == "ok"
+    finally:
+        arbeiter.stop()
+
+
+def test_anschluss_budget_wird_beim_bauen_geprueft(tmp_path: Path) -> None:
+    """baue_verteiler liest die Grenzen aus farm.toml und korrigiert das Budget (O10)."""
+    from skillagent.farm_dispatch import baue_verteiler
+
+    pfad = tmp_path / "farm.toml"
+    pfad.write_text(
+        """
+[farm]
+max_parts = 4
+part_timeout_s = 30
+total_budget_s = 400
+max_depth = 3
+
+[[agent]]
+name = "a0"
+url = "http://127.0.0.1:1"
+token = "t"
+skills = ["uebersetzen-franzoesisch"]
+""",
+        encoding="utf-8",
+    )
+    registry = lade_registry(pfad)
+    verteiler, warnungen = baue_verteiler(registry, run_deadline_s=300)
+    assert verteiler.max_parts == 4
+    assert verteiler.part_timeout_s == 30
+    assert verteiler.total_budget_s == 150.0
+    assert warnungen and "run_deadline_s" in warnungen[0]
+
+
+def test_o15_nachforderung_ist_erlaubt(tmp_path: Path) -> None:
+    """Die Nachforderung trägt nf=1 und wird von der Sperre nicht abgewiesen (O15)."""
+    from skillagent.farm_dispatch import ist_nachforderung
+
+    store = RunStore(tmp_path / "farm-runs.jsonl")
+    erst = f"{baue_marker('0123456789ab', 1, 2)}\nLöse."
+    assert empfange_auftrag(erst, store=store, max_depth=3) == "Löse."
+
+    nach = f"{baue_marker('0123456789ab', 1, 2, nachforderung=True)}\nNochmal."
+    assert ist_nachforderung(nach) is True
+    assert empfange_auftrag(nach, store=store, max_depth=3) == "Nochmal."
+    # kein zweiter Eintrag durch die Nachforderung
+    assert len(store._zeilen()) == 1
+
+
+def test_o15_verteiler_schickt_nachforderung_mit_nf(tmp_path: Path) -> None:
+    """End-to-end: erst ohne Abschnitt, dann Nachforderung — der Prüf-Arbeiter sieht nf=1."""
+    ohne = PruefArbeiter(antwort="Die Zahl ist 36.").start()
+    try:
+        registry = _registry(tmp_path, ohne.url)
+        d = FarmDispatcher(registry, abschnitte=lambda agent: ["Ergebnis"])
+        teil = d.dispatch([Teil("a0", "x")], run_id="0123456789ab")["teile"][0]
+        assert teil["nachforderungen"] == 1
+        assert ";nf=1]" in ohne.empfangen[1]
+    finally:
+        ohne.stop()

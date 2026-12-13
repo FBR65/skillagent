@@ -35,6 +35,19 @@ class Worker:
     description: str = ""
 
 
+@dataclass(frozen=True)
+class FarmSettings:
+    """Grenzen aus `[farm]` in `farm.toml` (O09–O11, O14)."""
+
+    max_workers: int = 8
+    max_depth: int = 3
+    max_parts: int = 8
+    part_timeout_s: float = 120.0
+    total_budget_s: float = 240.0
+    keep_runs: int = 50
+    state_dir: str = "./farm-state"
+
+
 @dataclass
 class FarmRegistry:
     """Verzeichnis plus Erreichbarkeit mit Zwischenspeicher (O06, O07)."""
@@ -42,6 +55,7 @@ class FarmRegistry:
     workers: tuple[Worker, ...]
     max_workers: int = 8
     max_depth: int = 3
+    settings: FarmSettings = field(default_factory=FarmSettings)
     _zwischenspeicher: dict[str, tuple[float, bool]] = field(default_factory=dict)
     _sperre: threading.Lock = field(default_factory=threading.Lock)
 
@@ -115,8 +129,17 @@ def lade_registry(pfad: Path | str) -> FarmRegistry:
     farm = daten.get("farm", {})
     if not isinstance(farm, dict):
         raise FarmConfigError(f"{datei}: [farm] ist keine Tabelle")
-    max_workers = int(farm.get("max_workers", 8))
-    max_depth = int(farm.get("max_depth", 3))
+    einstellungen = FarmSettings(
+        max_workers=int(farm.get("max_workers", 8)),
+        max_depth=int(farm.get("max_depth", 3)),
+        max_parts=int(farm.get("max_parts", 8)),
+        part_timeout_s=float(farm.get("part_timeout_s", 120)),
+        total_budget_s=float(farm.get("total_budget_s", 240)),
+        keep_runs=int(farm.get("keep_runs", 50)),
+        state_dir=str(farm.get("state_dir", "./farm-state")),
+    )
+    max_workers = einstellungen.max_workers
+    max_depth = einstellungen.max_depth
 
     eintraege = daten.get("agent", [])
     if not isinstance(eintraege, list):
@@ -182,7 +205,12 @@ def lade_registry(pfad: Path | str) -> FarmRegistry:
                 description=str(roh.get("description", "")),
             )
         )
-    return FarmRegistry(workers=tuple(workers), max_workers=max_workers, max_depth=max_depth)
+    return FarmRegistry(
+        workers=tuple(workers),
+        max_workers=max_workers,
+        max_depth=max_depth,
+        settings=einstellungen,
+    )
 
 
 def farm_agents_text(registry: FarmRegistry) -> str:

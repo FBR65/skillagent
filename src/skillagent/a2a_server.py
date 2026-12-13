@@ -50,6 +50,8 @@ class A2AApp:
         streaming: bool = False,
         ping_s: float = 15.0,
         task_deadline_s: float | None = None,
+        farm_runs: Any | None = None,
+        farm_max_depth: int = 3,
     ) -> None:
         """Wire the server; nothing listens yet."""
         self.config = config
@@ -63,6 +65,8 @@ class A2AApp:
             if task_deadline_s is not None
             else float(config.a2a_task_deadline_s)
         )
+        self.farm_runs = farm_runs
+        self.farm_max_depth = int(farm_max_depth)
         self.task_started: dict[str, float] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
@@ -175,6 +179,9 @@ class A2AApp:
         text = _message_text(nachricht)
         if not text:
             return _error(kennung, -32602, "message enthält keinen Text")
+        text, farmfehler = self._farm_empfang(text)
+        if farmfehler is not None:
+            return _error(kennung, -32602, farmfehler)
         context_id = str(nachricht.get("contextId") or "") or str(_uuid())
         aufgabe = self.store.create(context_id, nachricht)
         self.task_started[aufgabe.id] = time.time()
@@ -308,6 +315,17 @@ class A2AApp:
 
     # ------------------------------------------------------------------ Methoden
 
+    def _farm_empfang(self, text: str) -> tuple[str, str | None]:
+        """Marker prüfen, Doppelte abweisen, Text freigeben (O15, O16, Arbeiterseite)."""
+        if self.farm_runs is None:
+            return text, None
+        from skillagent.farm_dispatch import FarmDispatchError, empfange_auftrag
+
+        try:
+            return empfange_auftrag(text, store=self.farm_runs, max_depth=self.farm_max_depth), None
+        except FarmDispatchError as fehler:
+            return text, str(fehler)
+
     def _send_message(self, params: dict[str, Any]) -> dict[str, Any]:
         """Run the agent for one message (R46, R49, R51, R60, R62)."""
         nachricht = params.get("message")
@@ -316,6 +334,9 @@ class A2AApp:
         text = _message_text(nachricht)
         if not text:
             raise A2AError(-32602, "message enthält keinen Text")
+        text, farmfehler = self._farm_empfang(text)
+        if farmfehler is not None:
+            raise A2AError(-32602, farmfehler)
         task_id = nachricht.get("taskId") or params.get("taskId")
         context_id = str(nachricht.get("contextId") or "")
 

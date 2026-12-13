@@ -13,7 +13,7 @@ from typing import Any
 
 from skillagent.farm import FarmRegistry
 
-MARKER = re.compile(r"^\[farm:run=([0-9a-f]{12});depth=(\d+);seq=(\d+)\]$")
+MARKER = re.compile(r"^\[farm:run=([0-9a-f]{12});depth=(\d+);seq=(\d+)(;nf=1)?\]$")
 STATUS = ("ok", "format_fehlt", "nicht erreichbar", "zeitueberschreitung", "fehler")
 
 
@@ -41,6 +41,7 @@ class TeilErgebnis:
     nachforderungen: int = 0
     fehlende: list[str] = field(default_factory=list)
     url: str = ""
+    ohne_pruefung: bool = False
 
     def als_dict(self) -> dict[str, Any]:
         """Form für `teile.jsonl` und das Gesamtergebnis."""
@@ -52,12 +53,21 @@ class TeilErgebnis:
             "nachforderungen": self.nachforderungen,
             "fehlende": self.fehlende,
             "url": self.url,
+            "ohne_pruefung": self.ohne_pruefung,
         }
 
 
-def baue_marker(run_id: str, depth: int, seq: int) -> str:
-    """Die Markerzeile, die `farm_dispatch` vor den Auftragstext setzt (O16)."""
-    return f"[farm:run={run_id};depth={depth};seq={seq}]"
+def baue_marker(run_id: str, depth: int, seq: int, *, nachforderung: bool = False) -> str:
+    """Die Markerzeile, die `farm_dispatch` vor den Auftragstext setzt (O16, O15)."""
+    zusatz = ";nf=1" if nachforderung else ""
+    return f"[farm:run={run_id};depth={depth};seq={seq}{zusatz}]"
+
+
+def ist_nachforderung(text: str) -> bool:
+    """Prüfe, ob die Markerzeile die Kennzeichnung `nf=1` trägt (O15)."""
+    kopf = text.split("\n", 1)[0].strip()
+    treffer = MARKER.match(kopf)
+    return bool(treffer and treffer.group(4))
 
 
 def lies_marker(text: str) -> tuple[tuple[str, int, int] | None, str, str | None]:
@@ -212,11 +222,12 @@ class FarmDispatcher:
             return
 
         nachforderungen = 0
-        fehlende = self._fehlende(teil.agent, antwort)
+        ohne_pruefung = self._ohne_pruefung(teil.agent)
+        fehlende = [] if ohne_pruefung else self._fehlende(teil.agent, antwort)
         if fehlende and self.abschnitte is not None:
             nachforderungen = 1
             nachtext = (
-                f"{baue_marker(run_id, depth + 1, seq)}\n"
+                f"{baue_marker(run_id, depth + 1, seq, nachforderung=True)}\n"
                 f"Deine Antwort enthält die Abschnitte {', '.join(fehlende)} nicht. "
                 f"Antworte erneut und führe jeden dieser Abschnitte als eigene Überschrift."
             )
@@ -233,7 +244,17 @@ class FarmDispatcher:
             nachforderungen=nachforderungen,
             fehlende=fehlende,
             url=url,
+            ohne_pruefung=ohne_pruefung,
         )
+
+    def _ohne_pruefung(self, agent: str) -> bool:
+        """Wahr, wenn der Skill des Arbeiters nicht im Korpus liegt (O17, Grenze)."""
+        if self.abschnitte is None:
+            return True
+        try:
+            return not self.abschnitte(agent)
+        except KeyError:
+            return True
 
     def _fehlende(self, agent: str, antwort: str) -> list[str]:
         """Pflichtabschnitte, die in der Antwort fehlen (O17); ohne Korpus keine Prüfung."""
@@ -244,6 +265,45 @@ class FarmDispatcher:
         except KeyError:
             return []
         return [a for a in pflicht if not _hat_abschnitt(antwort, a)]
+
+
+def abschnitte_aus_korpus(registry: FarmRegistry, korpus: Any) -> Callable[[str], list[str]]:
+    """Leite die Pflichtabschnitte je Arbeiter aus seinem Skill im Korpus ab (O17)."""
+
+    def abschnitte(agent: str) -> list[str]:
+        worker = registry.get(agent)
+        for skill in worker.skills:
+            if skill in korpus.names():
+                return list(korpus.required_sections(skill))
+        raise KeyError(agent)
+
+    return abschnitte
+
+
+def baue_verteiler(
+    registry: FarmRegistry,
+    *,
+    korpus: Any | None = None,
+    run_deadline_s: float | None = None,
+    sender: Callable[[str, str, float], str] | None = None,
+) -> tuple[FarmDispatcher, list[str]]:
+    """Baue den Verteiler aus dem Verzeichnis und prüfe das Budget (O10)."""
+    warnungen: list[str] = []
+    budget = registry.settings.total_budget_s
+    if run_deadline_s is not None:
+        budget, warnung = budget_anpassen(budget, run_deadline_s)
+        if warnung is not None:
+            warnungen.append(warnung)
+    abschnitte = abschnitte_aus_korpus(registry, korpus) if korpus is not None else None
+    verteiler = FarmDispatcher(
+        registry,
+        part_timeout_s=registry.settings.part_timeout_s,
+        total_budget_s=budget,
+        max_parts=registry.settings.max_parts,
+        abschnitte=abschnitte,
+        sender=sender,
+    )
+    return verteiler, warnungen
 
 
 def _hat_abschnitt(antwort: str, name: str) -> bool:
@@ -281,6 +341,8 @@ def empfange_auftrag(text: str, *, store: RunStore, max_depth: int) -> str:
     run_id, depth, seq = marker
     if depth >= max_depth:
         raise FarmDispatchError(f"Tiefe {depth} erreicht die Grenze {max_depth}")
+    if ist_nachforderung(text):
+        return rest
     if store.schon_bearbeitet(run_id, seq):
         raise FarmDispatchError("schon bearbeitet")
     store.merke(run_id, seq)

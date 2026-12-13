@@ -1,7 +1,7 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
 Status: Revision 5 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
-(`evidence/OST1.md`); OST2 ist gebaut, drei Anschlüsse fehlen (`evidence/OST2.md` §5); OST3 bis OST6 sind offen.
+(`evidence/OST1.md`); OST2 ist gebaut und vollständig verdrahtet (`evidence/OST2.md` §5); OST3 bis OST6 sind offen.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -280,6 +280,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E9 | 2026-12-11 | Revision 2 ist freigegeben; OST1 ist gebaut und belegt (`evidence/OST1.md`) | §14, §11 — Beleg, wörtlich: „Freigabe" |
 | E10 | 2026-12-11 | Einstiegspunkt ist `skillagent farm …`, kein eigener Befehl: so bleibt ein Einstiegspunkt, und dasselbe Programm läuft im Einzelbetrieb und im Farmbetrieb | §14, O23, O31, O34–O36, §12 — Beleg, wörtlich: „skillagent farm, so kann das System im Eizelbetrieb und Farmbetrieb arbeiten" |
 | E11 | 2026-12-11 | OST2 ist gebaut, aber drei Anschlüsse fehlen (Arbeiterseite des Markers, Abschnittsprüfung am Korpus, Budgetprüfung im Startpfad); sie stehen in `evidence/OST2.md` §5 | §6.2, §6.3, §11 — Beleg, wörtlich: „OST2 Go" |
+| E12 | 2026-12-11 | Die drei Anschlüsse aus `evidence/OST2.md` sind geschlossen; beim Verdrahten kam eine Lücke in O15 ans Licht (Nachforderung wäre gesperrt worden) und ist mit `;nf=1` behoben | §6.2, §6.3, §11 — Beleg, wörtlich: „Schliesse die drei Anschlüsse" |
 
 ### 10.2 Offen
 
@@ -302,7 +303,7 @@ Offen ist nur die Abnahme dieses Entwurfs.
 | ID | Inhalt | Anforderungen |
 |---|---|---|
 | OST1 | Verzeichnis: lesen, prüfen, `farm_agents` mit Erreichbarkeit | O01–O07 |
-| OST2 | Verteilung: `farm_dispatch` mit Fristen, Parallelität, Ausfallregel, Tiefe, Ergebnisprüfung — **gebaut**, drei Anschlüsse offen (`evidence/OST2.md` §5) | O08–O19 |
+| OST2 | Verteilung: `farm_dispatch` mit Fristen, Parallelität, Ausfallregel, Tiefe, Ergebnisprüfung — **gebaut und verdrahtet** (`evidence/OST2.md`) | O08–O19 |
 | OST3 | Ablage und Protokoll: Lauf-Ordner, Korrelation im `tools.log`, Aufbewahrung | O20–O22 |
 | OST4 | Schnittstelle: FastAPI, JWT, Auftrag annehmen und abfragen, Strom mit Lebenszeichen und Abbruch, Fehlerform, Fristen | O23–O31, O41–O45 |
 | OST5 | Orchestrator-Skill und Aufsicht: ein Skill ohne Arbeiternamen, `start`/`status`/`stop`, Bindung an Loopback | O32–O37 |
@@ -348,6 +349,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 6 | 2026-12-11 | Die drei Anschlüsse geschlossen (E12): Arbeiterseite im `a2a_server`, Abschnittsprüfung aus dem Korpus, Budgetprüfung in `baue_verteiler`. Nachforderung mit `;nf=1` gegen die Sperre abgesichert |
 | 5 | 2026-12-11 | OST2 gebaut und belegt (E11); die drei fehlenden Anschlüsse sind benannt, nicht verdeckt |
 | 4 | 2026-12-11 | Einstiegspunkt `skillagent farm …` als E10; alle Befehle in der SPEC umbenannt |
 | 3 | 2026-12-11 | Freigabe als E9; OST1 gebaut und belegt. Offen benannt: Einstiegspunkt `skillfarm` gegen `skillagent farm` (Basissystem R136) |
