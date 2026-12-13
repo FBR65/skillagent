@@ -1,6 +1,7 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 1 — Entwurf, keine Zeile Code. Wartet auf Freigabe und auf Antworten in §14.
+Status: Revision 2 — Entwurf, keine Zeile Code. Die sechs Fragen aus Revision 1 sind beantwortet (E3–E8);
+wartet auf Abnahme dieses Entwurfs.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -54,7 +55,7 @@ mit einem Sammelskill.
 | ID | Nicht-Ziel | Grund |
 |---|---|---|
 | ON1 | Automatische Skalierung nach Last | Verlangt eine Plattform (Scheduler, Metriken, Health-Checks); der Nutzen für einen Rechner mit acht Arbeitern ist gering |
-| ON2 | Lastverteilung über mehrere Rechner | A2A kann es, aber Sperren, Gedächtnis und Ausgabeordner liegen lokal; ein verteilter Betrieb ist ein eigener Auftrag |
+| ON2 | Lastverteilung über mehrere Rechner | Erlaubt ist nur, einzelne Arbeiter auf einem zweiten Rechner zu betreiben (E7). Eine Verteilung nach Last, Umschalten bei Ausfall oder mehrere Instanzen desselben Skills bleibt außen vor |
 | ON3 | Arbeiter ohne Orchestrator ansprechen | Ausdrücklich ausgeschlossen (§7, OI3); jeder zweite Weg vervielfacht die Freigabepfade |
 | ON4 | Ein freies Graph-Werkzeug für beliebige Abläufe | Ein Modell, das einen Graphen baut, ist schwer prüfbar; die Zerlegung steht im Orchestrator-Skill |
 | ON5 | Chat-Oberfläche im Browser | Die Schnittstelle ist für Programme; eine Oberfläche wäre eine zweite Anwendung |
@@ -67,7 +68,7 @@ mit einem Sammelskill.
 | Q1 | `SPEC.md` dieses Repos, Revision 39 | Laufzeit, Werkzeuge, A2A, Sandbox, Freigabepfad, GAUNTLET |
 | Q2 | A2A 1.0 (`/.well-known/agent-card.json`, `SendMessage`, `GetTask`, `SendStreamingMessage`) | Aufgabe, Zustand, Artefakt, Strom |
 | Q3 | Agent Skills (SKILL.md mit Rumpf) | Form der Arbeiter-Skills, toleranter Leser im Basissystem (R112–R117) |
-| Q4 | Franks Auftrag vom 2026-12-11, wörtlich: „Wenn ich mehrere Agenten mit jeweils einem Skill betreibe, könnte ich dann eine Agentenfarm eröffnen mit einem Agenten als Orchestrator (mit Orchestrator Skill)" und „Erstelle die SPEC für das System. Sehe auch eine FastAPI dafür vor. Diese soll aber nur mit dem Orchestrator kommunizieren." | Umfang dieses Dokuments |
+| Q4 | Franks Auftrag vom 2026-12-11 (Ort: dieses Repo, E3), wörtlich: „Wenn ich mehrere Agenten mit jeweils einem Skill betreibe, könnte ich dann eine Agentenfarm eröffnen mit einem Agenten als Orchestrator (mit Orchestrator Skill)" und „Erstelle die SPEC für das System. Sehe auch eine FastAPI dafür vor. Diese soll aber nur mit dem Orchestrator kommunizieren." | Umfang dieses Dokuments |
 
 ## 4. Architektur
 
@@ -113,12 +114,12 @@ vorkommen. Gelesen wird sie von Orchestrator und Aufsicht vollständig; ein Arbe
 | Schlüssel | Vorgabe | Bedeutung |
 |---|---|---|
 | `farm.registry` | `farm.toml` | Pfad des Verzeichnisses, das Orchestrator und Aufsicht lesen |
-| `farm.max_depth` | `3` | Höchste Tiefe einer Aufgabenkette (O14) |
+| `farm.max_depth` | `3` | Höchste Tiefe einer Aufgabenkette (O14); durch E8 festgelegt |
 | `farm.max_parts` | `8` | Höchste Zahl der Teile je Auftrag (O09) |
 | `farm.part_timeout_s` | `120` | Zeit für einen Teil (O09) |
 | `farm.total_budget_s` | `240` | Gesamtzeit je Auftrag; darunter bleibt `api.run_deadline_s` (O10) |
 | `farm.max_workers` | `8` | Höchste Zahl der Arbeiter im Verzeichnis (O05) |
-| `farm.state_dir` | `./farm-state` | Ablage für Aufträge, Lauf-Kennungen, Protokolle (O20) |
+| `farm.state_dir` | `./farm-state` | Ablage für Aufträge, Lauf-Kennungen, Protokolle (O20). Der Start gibt den aufgelösten absoluten Pfad aus (wie `SPEC.md` R136) |
 | `api.jwt_secret` | — | wie im Basissystem (R81); leer und `--http` → Fehler |
 | `api.allowed_hosts` | Bindepaar | `Host`-Prüfung wie im Basissystem (R88) |
 
@@ -144,7 +145,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | O01 | `farm.registry` wird beim Start gelesen; je Eintrag sind `name`, `url`, `token`, `skills` Pflicht. Ein fehlender Schlüssel → Startfehler mit Datei, Zeile und Feldnamen, kein Betrieb | OST1 |
 | O02 | Doppelte `name` oder doppelte `url` → Startfehler mit beiden Zeilen; der Betrieb beginnt nicht | OST1 |
 | O03 | `http` und `https` sind erlaubt, jedes andere Schema → Startfehler. Umleitungen werden nicht verfolgt | OST1 |
-| O04 | Ein Arbeiter außerhalb von `127.0.0.1`/`localhost` braucht in `farm.registry` das Feld `allow_remote = true` **und** eine `https`-URL; `allow_remote` mit `http` → Startfehler mit Grund (der A2A-Token läge im Klartext im Netz). Ohne `allow_remote` → Startfehler. Der Grund steht im Fehlertext | OST1 |
+| O04 | Ein Arbeiter außerhalb von `127.0.0.1`/`localhost` braucht in `farm.registry` das Feld `allow_remote = true` **und** eine `https`-URL; `allow_remote` mit `http` → Startfehler mit Grund (der A2A-Token läge im Klartext im Netz). **TLS beendet ein Rückspiegel vor dem Arbeiter** — der Prozess selbst spricht kein TLS (Basissystem NZ6); der Betreiber richtet ihn ein, ein Test prüft nur, dass die URL `https` ist. Ohne `allow_remote` → Startfehler. Der Grund steht im Fehlertext | OST1 |
 | O05 | Mehr Einträge als `farm.max_workers` → Startfehler mit der Zahl | OST1 |
 | O06 | `farm_agents()` liefert je Arbeiter genau die Felder `name`, `url`, `skills`, `erreichbar` (`ja`/`nein`), ohne `token` und ohne `description`. Ein Test prüft die Feldliste, nicht die Länge; `description` steht nur im Verzeichnis | OST1 |
 | O07 | Die Erreichbarkeitsprüfung fragt `/.well-known/agent-card.json` **parallel** an (ein Faden je Arbeiter) mit höchstens 2 s Frist je Arbeiter. Der Start wartet darauf und ist danach höchstens 2 s später fertig, unabhängig von der Zahl der Arbeiter; `farm_agents()` (O06) misst frisch, aber höchstens einmal je 60 s; ein innerhalb von 60 s erneut gefragter Arbeiter liefert das zwischengespeicherte Ergebnis. Ein ausgefallener Arbeiter kostet damit je Auftrag höchstens einmal 2 s | OST1 |
@@ -156,7 +157,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | O08 | `farm_dispatch(teile)` nimmt höchstens `farm.max_parts` Teile; jedes Teil nennt `agent` (Name aus dem Verzeichnis) und `auftrag` (Text). Mehr Teile oder ein unbekannter Name → `is_error=True` mit Liste der bekannten Namen, kein Aufruf. Die Zulassung bestimmt allein das Verzeichnis (OI2) | OST2 |
 | O09 | Je Teil gilt `farm.part_timeout_s`; läuft die Frist ab, steht das Teil als `zeitueberschreitung` im Ergebnis, die übrigen laufen weiter. Erreicht der Auftrag `farm.total_budget_s`, wartet der Orchestrator nicht weiter: jedes noch laufende Teil bekommt den Status `zeitueberschreitung` und den Vermerk `budget`, das Ergebnis wird trotzdem zusammengesetzt und ausgeliefert. Die Fäden der Teile werden **nicht** abgebrochen (in Python nicht möglich); jeder Teil endet an seiner eigenen Frist `farm.part_timeout_s` und schreibt sein Ergebnis in `teile.jsonl`, ohne den Auftrag zu ändern | OST2 |
 | O10 | `farm.total_budget_s` ist kleiner als `api.run_deadline_s` des Orchestrators; ist es größer, korrigiert der Start den Wert auf die Hälfte und schreibt eine Warnzeile | OST2 |
-| O11 | Die Teile laufen **parallel** (ein Faden je Teil, höchstens `farm.max_parts`). Gemessen wird die Gesamtzeit von acht Teilen à 2 s gegen einen Prüf-Arbeiter: unter 6 s, nicht über 16 s | OST2 |
+| O11 | Die Teile laufen **parallel** (ein Faden je Teil, höchstens `farm.max_parts`). Gemessen wird die Gesamtzeit von acht Teilen à 2 s gegen einen Prüf-Arbeiter: unter 6 s. Obergrenze 16 s nur als Notbremse gedacht: sie fängt einen Prüfstand ab, in dem die Teile unbemerkt nacheinander laufen (8 × 2 s) | OST2 |
 | O12 | Ein Teil, dessen Arbeiter nicht erreichbar ist, wird mit `nicht erreichbar` und URL im Ergebnis geführt; der Auftrag endet dadurch nicht | OST2 |
 | O13 | Jedes Ergebnis je Teil enthält `agent`, `status` (`ok`, `format_fehlt`, `nicht erreichbar`, `zeitueberschreitung`, `fehler`; genau einer davon), `text`, `ms` und die Zahl der Nachforderungen | OST2 |
 
@@ -165,7 +166,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | ID | Prüfung | Stufe |
 |---|---|---|
 | O14 | Jeder Auftrag trägt `run_id` (Zufallswert, 12 Hex) und `depth` (Start 0). `farm_dispatch` erhöht die Tiefe um eins und reicht `run_id` mit. Ein Aufruf mit `depth ≥ farm.max_depth` → `is_error=True` mit Grund, kein Aufruf | OST2 |
-| O15 | Empfängt ein Arbeiter eine Aufgabe mit einem Paar aus `run_id` und `seq` (Teilnummer), das er schon bearbeitet hat, antwortet er mit `is_error=True` und dem Grund „schon bearbeitet"; die Ausführung beginnt nicht. Zwei Teile desselben Auftrags an denselben Arbeiter haben verschiedene `seq` und laufen beide. Eine Nachforderung (O17) trägt dieselbe `seq` **und** `nachforderung=1` und ist deshalb erlaubt. Die Paare stehen dauerhaft in `<memory_dir>/farm-runs.jsonl` (eine Zeile je Paar, Zeitpunkt); diese Datei ist von der Aufräumung in O22 **ausgenommen**; sie wird nur vom Betreiber geleert, und zwar bei stehenden Units (Reihenfolge in `skillfarm stop`). Wächst sie über `farm.keep_runs` × `farm.max_parts` Zeilen, entfernt der Arbeiter beim Start die ältesten Zeilen bis zur Grenze und schreibt eine Warnzeile | OST2 |
+| O15 | Empfängt ein Arbeiter eine Aufgabe mit einem Paar aus `run_id` und `seq` (Teilnummer), das er schon bearbeitet hat, antwortet er mit `is_error=True` und dem Grund „schon bearbeitet"; die Ausführung beginnt nicht. Zwei Teile desselben Auftrags an denselben Arbeiter haben verschiedene `seq` und laufen beide. Eine Nachforderung (O17) trägt dieselbe `seq` **und** `nachforderung=1` und ist deshalb erlaubt. Das Paar wird **beim Empfang** eingetragen, vor dem Modellaufruf, mit Zeitpunkt; damit ist ein Absturz mitten in der Ausführung kein zweiter Lauf. Grenze, benannt: nach einem Absturz gilt der Teil als bearbeitet und wird nicht wiederholt, bis ein Mensch die Datei bei stehenden Units leert. Die Paare stehen dauerhaft in `<memory_dir>/farm-runs.jsonl` (eine Zeile je Paar, Zeitpunkt); diese Datei ist von der Aufräumung in O22 **ausgenommen**; sie wird nur vom Betreiber geleert, und zwar bei stehenden Units (Reihenfolge in `skillfarm stop`). Wächst sie über `farm.keep_runs` × `farm.max_parts` Zeilen, entfernt der Arbeiter beim Start die ältesten Zeilen bis zur Grenze und schreibt eine Warnzeile | OST2 |
 | O16 | Kennung, Tiefe und Teilnummer reisen **im Auftragstext**, nicht in eigenen Kopfzeilen: die erste Zeile lautet `[farm:run=<12 hex>;depth=<n>;seq=<k>]`. **Diese Zeile schreibt `farm_dispatch` als Code**, nie das Modell (O08); ein Modelltext, der eine solche Zeile enthält, ist ein Fehler (`is_error=True`). Der empfangende Arbeiter entfernt die Zeile vor dem Modellaufruf. Fehlt sie, gilt die Aufgabe als von außen gestartet (neue Kennung, Tiefe 0, Teilnummer 0). Ist sie vorhanden, aber fehlerhaft (kein 12-Hex-Wert, `depth` oder `seq` keine Zahl, `depth` ≥ `farm.max_depth`), antwortet er mit `is_error=True` und Grund, ohne Ausführung. Test: vier Fälle — ohne Marker, gültig, kaputt, Modelltext mit Marker | OST2 |
 
 ### 6.4 Ergebnisvertrag zwischen den Agenten
@@ -186,6 +187,8 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 
 ### 6.6 Schnittstelle (FastAPI), nur Orchestrator
 
+Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter O31.
+
 | ID | Prüfung | Stufe |
 |---|---|---|
 | O23 | `skillfarm serve --http` startet FastAPI auf einem Port. Pfade: `POST /auftrag`, `GET /auftrag/{run_id}`, `GET /gesundheit`, `GET /farm/agenten`. **Keine** Route führt zu einem Arbeiter; `GET /farm/agenten` liest nur das Verzeichnis und ruft keinen Arbeiter auf | OST4 |
@@ -194,9 +197,14 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | O26 | `GET /auftrag/{run_id}` liefert `{"run_id", "status", "ergebnis"}`; `status` ist `laeuft`, `fertig` oder `fehler`. Unbekannte Kennung → 404 mit `code: "unbekannt"`; eine gültige Kennung, deren Lauf nach `farm.keep_runs` aufgeräumt wurde, → 404 mit `code: "aufgeraeumt"` und deutschem Hinweis. Kennungen werden auf `[0-9a-f]{12}` geprüft, alles andere → 422 | OST4 |
 | O27 | Fehler kommen im JSON-Format `{"error": {"message", "type", "code"}}`, deutsche Texte; `Host`-Prüfung wie `SPEC.md` R88 → 421 bei fremdem Host | OST4 |
 | O28 | Der Rumpf ist auf `api.max_body_bytes` begrenzt (Vorgabe 65536); darüber 413 | OST4 |
-| O29 | Ein Auftrag, der länger als `farm.total_budget_s` läuft, endet mit `status: "fehler"` und `code: "frist"`; der Orchestratorlauf wird abgebrochen, nicht nur die Antwort | OST4 |
+| O29 | Läuft ein Auftrag in `farm.total_budget_s`, endet er mit `status: "fertig"` und dem Vermerk `code: "budget"`; das Ergebnis wird zusammengesetzt und ausgeliefert, jedes noch laufende Teil trägt `zeitueberschreitung` mit dem Vermerk `budget` (O09). Ein Abbruch des Orchestratorlaufs findet **nicht** statt | OST4 |
 | O30 | Ist `api.jwt_secret` leer, endet der Start mit Exitcode 1 und Hinweis auf `SKILLFARM_API_JWT_SECRET` | OST4 |
 | O31 | `skillfarm token --subject <name> [--ttl <s>]` gibt ein JWT aus, wie `SPEC.md` R86; das Token erscheint nie im Protokoll | OST4 |
+| O41 | `POST /auftrag` mit `{"auftrag": "…", "strom": true}` antwortet `text/event-stream` (Kopf `Cache-Control: no-cache`, `X-Accel-Buffering: no`). Ereignisse in dieser Reihenfolge: `{"typ":"start","run_id":…}`, beliebig viele `{"typ":"teil","agent":…,"status":…}`, ein `{"typ":"ende","status":…,"ergebnis":…}`, dann `data: [DONE]`. Jedes Ereignis ist eine Zeile `data: {…}` mit Leerzeile danach | OST4 |
+| O42 | Während der Auftrag wartet, sendet der Strom alle `api.stream_ping_s` (Vorgabe 15 s) ein Lebenszeichen `: ping`. Gemessen wie in `SPEC.md` R102: erstes Byte sofort, erstes Lebenszeichen ≤ 15 s, danach Abstand ≤ 15 s | OST4 |
+| O43 | Fehler **vor** dem ersten Byte sind ein Statuscode im JSON-Format aus O27; Fehler **nach** dem ersten Byte kommen als `{"typ":"fehler","message":…,"code":…}` und dann `[DONE]`, Statuscode bleibt 200 | OST4 |
+| O44 | Bricht der Aufrufer den Strom ab, endet der Orchestratorlauf beim nächsten Teilabschluss (höchstens `farm.part_timeout_s` später); die bereits geschriebenen Teile bleiben in `teile.jsonl`, ein `ergebnis.md` entsteht nicht. Der Status über `GET /auftrag/{run_id}` ist danach `fehler` mit `code: "abbruch"` | OST4 |
+| O45 | `strom: false` oder fehlend bleibt der JSON-Weg aus O25 (`warte`), damit ein Programm ohne Stromunterstützung arbeiten kann. Ein Rumpf mit `strom` und `warte: true` → 422 mit deutschem Hinweis | OST4 |
 
 ### 6.7 Orchestrator-Skill und Aufsicht
 
@@ -204,7 +212,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 |---|---|---|
 | O32 | Der Orchestrator trägt genau einen Skill `auftrag-verteilen`. Er nennt in `Output format` die vier Abschnitte aus O19 und in `Workflow` die Reihenfolge: Verzeichnis lesen, zerlegen, verteilen, prüfen, zusammenfügen | OST5 |
 | O33 | Der Skill enthält keine Namen von Arbeitern. Welche Arbeiter es gibt, steht nur im Verzeichnis; ein Test prüft, dass kein `agent.name` im Skill-Text vorkommt | OST5 |
-| O34 | `skillfarm start` startet Orchestrator und alle Arbeiter als systemd-User-Units (je Arbeiter eine Unit, eigener Port, eigenes `memory_dir`, `Restart=always`, `StartLimitBurst=5`, `StartLimitIntervalSec=60`), schreibt die Units nach `~/.config/systemd/user/` und meldet je Unit `ok` oder den Grund. `skillfarm status` zeigt je Unit `aktiv`, `aus`, `startgrenze` oder `fehlerhaft` und den Port | OST5 |
+| O34 | `skillfarm start` startet Orchestrator und alle Arbeiter als systemd-User-Units (je Arbeiter eine Unit, eigener Port, eigenes `memory_dir`, `Restart=always`, `StartLimitBurst=5`, `StartLimitIntervalSec=60`), schreibt die Units nach `~/.config/systemd/user/` und meldet je Unit `ok` oder den Grund. Laufen Units desselben Namens schon, ersetzt `start` sie (Neustart je Unit), statt abzulehnen. `skillfarm status` zeigt je Unit `aktiv`, `aus`, `startgrenze` oder `fehlerhaft` und den Port | OST5 |
 | O35 | `skillfarm stop` beendet die Units in umgekehrter Reihenfolge (erst Arbeiter, dann Orchestrator) und wartet je Unit höchstens 10 s | OST5 |
 | O36 | Der Port jedes Agenten wird aus seiner `url` gelesen; fehlt der Port in der `url`, ist der Eintrag ungültig (Startfehler, O01). Belegter Port → Startfehler mit Port und Unit; geprüft wird vor dem Start aller Units, kein Halbstart | OST5 |
 | O37 | Der Orchestrator und jeder Arbeiter binden an `127.0.0.1`. Eine Bindung an `0.0.0.0` ist nur mit `--erlaube-fernzugriff` möglich und schreibt eine Warnzeile | OST5 |
@@ -213,9 +221,9 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| O38 | Echtlauf mit der in D2 gewählten Zahl von Arbeitern (Vorschlag: zwei, Übersetzer und Zahlenrätsel) und dem Orchestrator: `POST /auftrag` mit „Übersetze dieses Rätsel und löse es" liefert ein Ergebnis mit den vier Abschnitten aus O19, beide Teile `ok`, unter `farm.total_budget_s` | OST5 |
-| O39 | Derselbe Lauf mit einem abgeschalteten Arbeiter (bei zwei Arbeitern: einer aus) liefert Teil `nicht erreichbar`, Abschnitt „Lücken" nennt ihn, das Gesamtergebnis bleibt `fertig` | OST5 |
-| O40 | Zwei gleichzeitige Aufträge mit verschiedener `run_id` vermischen keine Teile; jedes `teile.jsonl` enthält nur seine Teile | OST5 |
+| O38 | Echtlauf mit zwei Arbeitern (Übersetzer, Zahlenrätsel) und dem Orchestrator: `POST /auftrag` mit „Übersetze dieses Rätsel und löse es" liefert ein Ergebnis mit den vier Abschnitten aus O19, beide Teile `ok`, unter `farm.total_budget_s` | OST6 |
+| O39 | Derselbe Lauf mit einem abgeschalteten Arbeiter (einer von zwei aus) liefert Teil `nicht erreichbar`, Abschnitt „Lücken" nennt ihn, das Gesamtergebnis bleibt `fertig` | OST6 |
+| O40 | Zwei gleichzeitige Aufträge mit verschiedener `run_id` vermischen keine Teile; jedes `teile.jsonl` enthält nur seine Teile | OST6 |
 
 ## 7. Invarianten
 
@@ -253,6 +261,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | ORIS7 | Zustand wächst (Aufträge, Teile, Protokolle) | `farm.keep_runs` (O22), Grenze in der README. Folge, die der Betreiber kennen muss: ein aufgeräumter Lauf ist über `GET /auftrag/{id}` nicht mehr abrufbar, danach antwortet 404 mit `code: "aufgeraeumt"` (O26) |
 | ORIS8 | Ergebnis klingt vollständig, obwohl ein Teil fehlt | Abschnitt „Lücken" ist Pflicht (O19), Test mit abgeschaltetem Arbeiter (O39) |
 | ORIS9 | Der Orchestrator wird selbst zu groß (viele Werkzeuge, langer Prompt) | Er hat genau zwei Werkzeuge und einen Skill (O32); die Arbeiterzahl steht im Verzeichnis, nicht im Prompt |
+| ORIS10 | Arbeiter auf einem zweiten Rechner: Netzausfall, Fremdzugriff, veraltete Software dort | `allow_remote` nur mit `https` (O04); je Arbeiter ein eigenes Token (OI6); die Erreichbarkeit ist Teil jedes Auftrags (O12); Softwarestand auf beiden Rechnern gleiche Revision, in der README als Betriebsregel |
 
 ## 10. Entscheidungen
 
@@ -262,17 +271,28 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 |---|---|---|---|
 | E1 | 2026-12-11 | Ein Orchestrator nimmt Aufträge an und verteilt sie an Arbeiter mit je einem Skill | §1, §4 — Beleg, wörtlich (Q4): „Wenn ich mehrere Agenten mit jeweils einem Skill betreibe, könnte ich dann eine Agentenfarm eröffnen mit einem Agenten als Orchestrator (mit Orchestrator Skill)" |
 | E2 | 2026-12-11 | Es gibt eine FastAPI-Schnittstelle, und sie spricht ausschließlich mit dem Orchestrator | §4, O23, OI1, OALT5 — Beleg, wörtlich (Q4): „Sehe auch eine FastAPI dafür vor. Diese soll aber nur mit dem Orchestrator kommunizieren." |
+| E3 | 2026-12-11 | Ort: dieses Dokument liegt im Repo `FBR65/skillagent`, kein eigenes Repo | §3, D1 — Beleg, wörtlich: „D1 im skillagent-Repo" |
+| E4 | 2026-12-11 | Zwei Arbeiter im ersten Lauf (Übersetzer, Zahlenrätsel) | O38, D2 — Beleg, wörtlich: „D2 2" (Antwortliste auf die sechs Fragen, je Zeile „D<n> <Antwort>") |
+| E5 | 2026-12-11 | `POST /auftrag` liefert einen Strom (`text/event-stream`), kein Nur-Polling | §4, O41–O45, D3 — Beleg, wörtlich: „D3 stream" |
+| E6 | 2026-12-11 | `GET /farm/agenten` zeigt nur das Verzeichnis, keinen Arbeiterzustand über Aufrufe | O06, O23, D4 — Beleg, wörtlich: „D4 nur Verzeichnis" |
+| E7 | 2026-12-11 | Arbeiter auf einem zweiten Rechner sind erlaubt (`allow_remote`), dann nur über `https` | O04, ORIS10, D5 — Beleg, wörtlich: „D5 allow_remote" |
+| E8 | 2026-12-11 | `farm.max_depth = 3`; eine Kette darf Orchestrator → Arbeiter → Arbeiter → Arbeiter erreichen | §5, O14, O16, D6 — Beleg, wörtlich: „D6 3" |
 
 ### 10.2 Offen
 
-| ID | Frage | Stand | Was Frank entscheiden muss |
+Die Fragen aus Revision 1 sind beantwortet und bleiben hier stehen, damit die Herkunft der
+Entscheidungen nachvollziehbar ist.
+
+| ID | Frage | Stand | Antwort |
 |---|---|---|---|
-| D1 | Name und Ort: `skillfarm` im Repo `FBR65/skillfarm`, oder dieses Dokument im Repo `FBR65/skillagent`? | Vorschlag: eigenes Repo `skillfarm`, weil eigener Dienst und eigener Lebenslauf | Name und Repo |
-| D2 | Wie viele Arbeiter im ersten Lauf? | Vorschlag: zwei (Übersetzer, Zahlenrätsel), damit O38 einen echten Test hat | Zahl |
-| D3 | Soll `POST /auftrag` auch einen Strom liefern (`text/event-stream`, wie `SPEC.md` R95–R107)? | Vorschlag: nein im ersten Lauf; `warte=false` plus `GET /auftrag/{id}` genügt | ja oder nein |
-| D4 | Reicht `GET /farm/agenten` als einzige Sicht auf das Verzeichnis, oder soll die Schnittstelle auch den Zustand der Arbeiter zeigen (nur lesend, über das Verzeichnis, nicht über Aufrufe)? | Vorschlag: nur Verzeichnis, kein Zustand | Umfang |
-| D5 | Dürfen Arbeiter auf einem zweiten Rechner laufen (`allow_remote` in O04) oder bleibt der Verbund auf einem Rechner? | Vorschlag: ein Rechner, `allow_remote` bleibt trotzdem als Schalter | ja oder nein |
-| D6 | Wie streng ist `farm.max_depth`? Vorgabe 3 erlaubt Orchestrator → Arbeiter → Arbeiter. Eine Antwort ändert den Wert in §5 und die Grenzprüfung in O16. | Vorschlag: 2, weil ein Arbeiter mit einem Skill keinen Unterauftrag braucht | Zahl |
+| D1 | Name und Ort | beantwortet (E3) | im Repo `FBR65/skillagent` |
+| D2 | Zahl der Arbeiter im ersten Lauf | beantwortet (E4) | zwei |
+| D3 | Strom auf `POST /auftrag` | beantwortet (E5) | ja, `text/event-stream` (O41–O45) |
+| D4 | Umfang von `GET /farm/agenten` | beantwortet (E6) | nur Verzeichnis |
+| D5 | Arbeiter auf einem zweiten Rechner | beantwortet (E7) | erlaubt, dann nur `https` |
+| D6 | Tiefe `farm.max_depth` | beantwortet (E8) | 3 |
+
+Offen ist nur die Abnahme dieses Entwurfs.
 
 ## 11. Stufen
 
@@ -281,7 +301,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | OST1 | Verzeichnis: lesen, prüfen, `farm_agents` mit Erreichbarkeit | O01–O07 |
 | OST2 | Verteilung: `farm_dispatch` mit Fristen, Parallelität, Ausfallregel, Tiefe, Ergebnisprüfung | O08–O19 |
 | OST3 | Ablage und Protokoll: Lauf-Ordner, Korrelation im `tools.log`, Aufbewahrung | O20–O22 |
-| OST4 | Schnittstelle: FastAPI, JWT, Auftrag annehmen und abfragen, Fehlerform, Fristen | O23–O31 |
+| OST4 | Schnittstelle: FastAPI, JWT, Auftrag annehmen und abfragen, Strom mit Lebenszeichen und Abbruch, Fehlerform, Fristen | O23–O31, O41–O45 |
 | OST5 | Orchestrator-Skill und Aufsicht: ein Skill ohne Arbeiternamen, `start`/`status`/`stop`, Bindung an Loopback | O32–O37 |
 | OST6 | Echtlauf und Abnahme: drei Läufe (beide Arbeiter, einer aus, zwei gleichzeitig) | O38–O40 |
 
@@ -315,15 +335,14 @@ Jede Stufe endet mit Bericht und Haltepunkt; die nächste Stufe braucht eine Fre
 
 ## 14. Was ich von Frank brauche
 
-1. Freigabe dieses Entwurfs (Revision 1) oder die gewünschten Änderungen je Abschnitt.
-2. Antworten zu D1 bis D6: Name und Ort, Zahl der Arbeiter, Strom ja/nein, Umfang von
-   `GET /farm/agenten`, zweiter Rechner ja/nein, Tiefe.
+1. Abnahme dieses Entwurfs (Revision 2) oder die gewünschten Änderungen je Abschnitt.
+2. Sonst nichts: D1 bis D6 sind am 2026-12-11 beantwortet (E3–E8), der Ort ist dieses Repo.
 
-Stille ist keine Freigabe. Ohne Antwort auf D1 entsteht kein Repo, ohne Antwort auf D2 kein
-Echtlauf.
+Stille ist keine Freigabe. Ohne Abnahme beginnt OST1 nicht.
 
 ## 15. Historie
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 2 | 2026-12-11 | Review-Runde 4 eingearbeitet: O29 an O09 angeglichen (Teilergebnis bei Budget statt Fehler), TLS vor dem Arbeiter benannt, Schreibzeitpunkt der Wiederholungssperre festgelegt, Stufenspalte O38–O40 auf OST6, `start` idempotent, `state_dir` absolut, O11-Obergrenze begründet. Antworten D1–D6 als E3–E8 eingetragen: Ort skillagent-Repo, zwei Arbeiter, Strom statt nur Polling (O41–O45), nur Verzeichnis, `allow_remote` mit https, Tiefe 3. Drei Review-Runden eingearbeitet (Marker mit Teilnummer, Zusammensetzung im Code, Aufbewahrung) |
 | 1 | 2026-12-11 | Erste Fassung: Verzeichnis, Verteilung mit Fristen und Parallelität, Rekursionsschutz, Ergebnisvertrag, Ablage, FastAPI nur für den Orchestrator, Orchestrator-Skill, Aufsicht, sechs Stufen, sechs offene Fragen (D1–D6) |
