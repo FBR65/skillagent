@@ -111,6 +111,16 @@ Der Unterschied zum lokalen Modell ist damit gemessen und nicht behauptet:
 | Nemotron-3.5-Bolt-E4B (lokal) | 6 | 3 | **0** | **20** |
 | glm-5.3-flash (Ollama Cloud) | 6 | **6** | **4** | 4 |
 
+**Fairer Nachtest mit Nemotron (Lauf `farm-fr-7`, heutiger Code, `Output format` im Skill):**
+2 `farm_dispatch`-Aufrufe, einer abgewiesen (Text ohne Trenner), dann **ein Aufruf mit beiden
+Teilen** — `uebersetzer` ok 22,9 s, `raetsel` ok 6,9 s, parallel, Antwort richtig (36). Damit hat
+auch Nemotron die Arbeit in **einem** Aufruf verteilt, was ihm vorher in sechs Läufen nie gelungen
+war. Die vier Überschriften fehlten trotzdem — **weil Nemotron den Skill nie geladen hat**:
+`skill_load` fehlt im Protokoll des Laufs, und die Formprüfung greift nur für geladene Skills
+(`loop.py:157`, `geladen` wird aus `skill_load` gefüllt). Offen ist damit nicht das Format, sondern
+der Weg dorthin: `--farm` sollte den Orchestrator-Skill laden, statt darauf zu warten, dass das
+Modell es tut.
+
 Nachgezählt am 2026-12-11 aus `mem-orc/sessions/*.jsonl` (Aufruf und Ergebnis je `tool_call_id`
 zugeordnet). Die frühere Zahl „9 Fehlversuche" war falsch geschätzt; richtig sind 20 abgewiesene
 `farm_dispatch`-Aufrufe bei Nemotron und 4 bei glm-5.3-flash (Läufe 1–6).
