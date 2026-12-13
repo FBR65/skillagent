@@ -492,6 +492,7 @@ def _farm_command(args: dict[str, Any]) -> int:
             ablage=ablage,
             max_parts=registry.settings.max_parts,
             total_budget_s=registry.settings.total_budget_s,
+            still_seit_s=registry.settings.still_seit_s,
         )
         app = create_app(
             service,
