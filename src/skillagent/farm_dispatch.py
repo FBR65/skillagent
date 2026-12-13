@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from skillagent.farm import FarmRegistry
+from skillagent.farm_ablage import LaufAblage
 
 MARKER = re.compile(r"^\[farm:run=([0-9a-f]{12});depth=(\d+);seq=(\d+)(;nf=1)?\]$")
 STATUS = ("ok", "format_fehlt", "nicht erreichbar", "zeitueberschreitung", "fehler")
@@ -128,6 +129,7 @@ class FarmDispatcher:
         max_parts: int = 8,
         abschnitte: Callable[[str], list[str]] | None = None,
         sender: Callable[[str, str, float], str] | None = None,
+        ablage: LaufAblage | None = None,
     ) -> None:
         """Nimm Verzeichnis, Grenzen und die beiden austauschbaren Teile."""
         self.registry = registry
@@ -136,8 +138,11 @@ class FarmDispatcher:
         self.max_parts = max_parts
         self.abschnitte = abschnitte
         self.sender = sender or _standard_sender(registry)
+        self.ablage = ablage
 
-    def dispatch(self, teile: list[Teil], *, run_id: str, depth: int = 0) -> dict[str, Any]:
+    def dispatch(
+        self, teile: list[Teil], *, run_id: str, depth: int = 0, auftrag: str = ""
+    ) -> dict[str, Any]:
         """Dispatch all parts in parallel and keep every deadline (O08–O14)."""
         if len(teile) > self.max_parts:
             raise FarmDispatchError(f"{len(teile)} Teile, erlaubt sind höchstens {self.max_parts}")
@@ -156,6 +161,10 @@ class FarmDispatcher:
                     "diese setzt farm_dispatch selbst (O16)"
                 )
 
+        if self.ablage is not None:
+            self.ablage.beginne(
+                run_id, auftrag=auftrag or "\n".join(t.auftrag for t in teile), depth=depth
+            )
         ergebnisse: dict[int, TeilErgebnis] = {}
         faeden: list[threading.Thread] = []
         start = time.monotonic()
@@ -188,6 +197,11 @@ class FarmDispatcher:
             "teile": [e.als_dict() for e in fertig],
         }
 
+    def beende(self, run_id: str, ergebnis_text: str) -> None:
+        """Schreibe `ergebnis.md` und räume ältere Läufe ab (O20, O22)."""
+        if self.ablage is not None:
+            self.ablage.beende(run_id, ergebnis_text)
+
     def _url(self, name: str) -> str:
         try:
             return self.registry.get(name).url
@@ -212,13 +226,16 @@ class FarmDispatcher:
         except Exception as fehler:  # noqa: BLE001 - jeder Ausfall wird zu einem Status
             grund = str(fehler)
             status = "nicht erreichbar" if "erreichbar" in grund.lower() else "fehler"
-            ziel[nummer] = TeilErgebnis(
+            abgebrochen = TeilErgebnis(
                 agent=teil.agent,
                 status=status,
                 text=grund,
                 ms=int((time.monotonic() - beginn) * 1000),
                 url=url,
             )
+            ziel[nummer] = abgebrochen
+            if self.ablage is not None:
+                self.ablage.teil(run_id, abgebrochen.als_dict())
             return
 
         nachforderungen = 0
@@ -236,7 +253,7 @@ class FarmDispatcher:
                 fehlende = self._fehlende(teil.agent, antwort)
             except Exception:  # noqa: BLE001 - die Nachforderung darf den Teil nicht kippen
                 fehlende = fehlende
-        ziel[nummer] = TeilErgebnis(
+        fertig_teil = TeilErgebnis(
             agent=teil.agent,
             status="ok" if not fehlende else "format_fehlt",
             text=antwort,
@@ -246,6 +263,9 @@ class FarmDispatcher:
             url=url,
             ohne_pruefung=ohne_pruefung,
         )
+        ziel[nummer] = fertig_teil
+        if self.ablage is not None:
+            self.ablage.teil(run_id, fertig_teil.als_dict())
 
     def _ohne_pruefung(self, agent: str) -> bool:
         """Wahr, wenn der Skill des Arbeiters nicht im Korpus liegt (O17, Grenze)."""

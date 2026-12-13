@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from skillagent.farm_context import aktueller_lauf
+
 
 class SessionStore:
     """Append-only transcript per session id (R22)."""
@@ -53,16 +55,17 @@ class ToolLogger:
     def log(self, *, session: str, tool: str, args: dict[str, Any], ok: bool, ms: int) -> None:
         """Write one line; rotate when the file would exceed the limit."""
         self.root.mkdir(parents=True, exist_ok=True)
-        line = json.dumps(
-            {
-                "session": session,
-                "tool": tool,
-                "args_hash": self.args_hash(args),
-                "ok": ok,
-                "ms": ms,
-            },
-            ensure_ascii=False,
-        )
+        eintrag: dict[str, Any] = {
+            "session": session,
+            "tool": tool,
+            "args_hash": self.args_hash(args),
+            "ok": ok,
+            "ms": ms,
+        }
+        lauf = aktueller_lauf()
+        if lauf:
+            eintrag["run_id"] = lauf  # O21: Zuordnung über Agentengrenzen
+        line = json.dumps(eintrag, ensure_ascii=False)
         groesse = self.path.stat().st_size if self.path.exists() else 0
         if groesse + len(line.encode("utf-8")) + 1 > self.max_bytes and self.path.exists():
             os.replace(self.path, self.rotated)

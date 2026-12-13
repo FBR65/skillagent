@@ -20,6 +20,7 @@ from skillagent.a2a_tasks import (
     TaskStore,
 )
 from skillagent.config import AgentConfig
+from skillagent.farm_context import loesche_lauf, setze_lauf
 
 AgentFactory = Callable[[str], Any]
 
@@ -179,7 +180,7 @@ class A2AApp:
         text = _message_text(nachricht)
         if not text:
             return _error(kennung, -32602, "message enthält keinen Text")
-        text, farmfehler = self._farm_empfang(text)
+        text, farmfehler, lauf = self._farm_empfang(text)
         if farmfehler is not None:
             return _error(kennung, -32602, farmfehler)
         context_id = str(nachricht.get("contextId") or "") or str(_uuid())
@@ -190,7 +191,12 @@ class A2AApp:
         def arbeite() -> None:
             """Run the agent in the background so the stream can start at once."""
             try:
-                antwort = self.agent_factory(context_id).ask(text)
+                token = setze_lauf(lauf) if lauf else None
+                try:
+                    antwort = self.agent_factory(context_id).ask(text)
+                finally:
+                    if token is not None:
+                        loesche_lauf(token)
                 self.store.complete(aufgabe.id, str(getattr(antwort, "text", antwort)))
             except Exception as exc:  # noqa: BLE001 - the peer must see a failed task
                 self.store.fail(aufgabe.id, f"{type(exc).__name__}: {exc}")
@@ -315,16 +321,22 @@ class A2AApp:
 
     # ------------------------------------------------------------------ Methoden
 
-    def _farm_empfang(self, text: str) -> tuple[str, str | None]:
-        """Marker prüfen, Doppelte abweisen, Text freigeben (O15, O16, Arbeiterseite)."""
+    def _farm_empfang(self, text: str) -> tuple[str, str | None, str]:
+        """Marker prüfen, Doppelte abweisen, Text und Laufkennung liefern (O15, O16, O21)."""
         if self.farm_runs is None:
-            return text, None
-        from skillagent.farm_dispatch import FarmDispatchError, empfange_auftrag
+            return text, None, ""
+        from skillagent.farm_dispatch import FarmDispatchError, empfange_auftrag, lies_marker
 
+        marker, _, _ = lies_marker(text)
+        kennung = marker[0] if marker else ""
         try:
-            return empfange_auftrag(text, store=self.farm_runs, max_depth=self.farm_max_depth), None
+            return (
+                empfange_auftrag(text, store=self.farm_runs, max_depth=self.farm_max_depth),
+                None,
+                kennung,
+            )
         except FarmDispatchError as fehler:
-            return text, str(fehler)
+            return text, str(fehler), kennung
 
     def _send_message(self, params: dict[str, Any]) -> dict[str, Any]:
         """Run the agent for one message (R46, R49, R51, R60, R62)."""
@@ -334,7 +346,7 @@ class A2AApp:
         text = _message_text(nachricht)
         if not text:
             raise A2AError(-32602, "message enthält keinen Text")
-        text, farmfehler = self._farm_empfang(text)
+        text, farmfehler, lauf = self._farm_empfang(text)
         if farmfehler is not None:
             raise A2AError(-32602, farmfehler)
         task_id = nachricht.get("taskId") or params.get("taskId")
@@ -367,7 +379,12 @@ class A2AApp:
                 aufgabe.id = str(task_id)
                 self.store._tasks[aufgabe.id] = aufgabe  # noqa: SLF001 - same module family
             try:
-                antwort = self.agent_factory(context_id).ask(text)
+                token = setze_lauf(lauf) if lauf else None
+                try:
+                    antwort = self.agent_factory(context_id).ask(text)
+                finally:
+                    if token is not None:
+                        loesche_lauf(token)
                 fertig = self.store.complete(aufgabe.id, str(getattr(antwort, "text", antwort)))
             except Exception as exc:  # noqa: BLE001 - the peer must see a failed task
                 self.store.fail(aufgabe.id, f"{type(exc).__name__}: {exc}")
