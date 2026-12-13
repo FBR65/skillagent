@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 37 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 39 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) mit `evidence/ST8.md`, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`. **ST9 und ST10 sind ebenfalls gebaut, belegt und gepusht:** Sandbox-Ausführung mit `evidence/ST9.md` (Echtlauf im Container, 75 von 75 Mutanten, 411 Tests) und MCP-Konformität mit `evidence/ST10.md` (Matrix gegen vier echte Server, 86 von 86 Mutanten, 441 Tests). Stand: Commit `6cb956d` auf `origin/master`. Auf Profil `local` lief der Echtlauf als `search_notes` → `read_note`; R58 ist damit auf `local` im Werkzeugnamen nicht wörtlich erfüllt, auf `cloud` dagegen mit `list_notes` → `memory_search` → `read_note` (`evidence/ST-G.md`). Offen ist die Abnahme durch Frank. ST11 (R148–R153) ist gebaut und belegt (`evidence/ST11.md`).
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 37 (Stufe 11 von Frank abgenommen, E21; keine Anforderung geändert)
+Revision: 39 (R102 gemessen, Skip-Gründe benannt; keine Anforderung geändert)
 
 ## 0. In einfacher Sprache: was das System tut
 
@@ -983,6 +983,7 @@ Stille ist keine Freigabe.
 | 36 | 2026-12-11 | E20 mit Nachtrag: die drei Blaupausen-Konfigurationen aus R137 sind zurückgeholt (`examples/configs/notizen.toml`, `skill-runner.toml`, `doku-assistent.toml`); R152 bleibt als Kriterium unverändert, zwei weitere Echtläufe gemessen (`raetsel-fr-3`, `raetsel-fr-4`). Auslöser: „Ja, hol sie zurück" und „Kriterium bleibt erstmal. Messe trotzdem" |
 | 37 | 2026-12-11 | R153 eingeführt und ST11 gebaut: der Agent prüft die Pflichtabschnitte aus `Output format` und fordert genau einmal nach. Beleg: Echtlauf `raetsel-fr-13` mit 557 Zeichen und fünf von fünf Abschnitten (`evidence/ST11.md`). Auslöser: „Setze 1 um" |
 | 38 | 2026-12-11 | Abnahme von Stufe 11 als E21 mit wörtlichem Beleg nachgetragen; Status, §10.2 und §14 darauf gezogen |
+| 39 | 2026-12-11 | Zwei offene Messungen nachgeholt: R102 mit Zahl (erstes Byte 0,00 s, Lebenszeichen 15,00 s und 30,01 s bei stummem Modell, `evidence/ST8.md`), Skip-Gruende in `ST8.md` und `ST-G.md` namentlich benannt. Der Proxy-Fall aus R102 bleibt offen |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
