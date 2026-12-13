@@ -151,8 +151,9 @@ skillagent/
 └── tests/
 ```
 
-Die früheren Beispielordner `examples/agents/`, `examples/notes/`, `examples/configs/` und
-`examples/skills/` sind entfernt und kommen nicht zurück (E20).
+Die früheren Beispielordner `examples/agents/`, `examples/notes/` und `examples/skills/` sind
+entfernt und kommen nicht zurück (E20). `examples/configs/` enthält nur die drei
+Blaupausen-Konfigurationen aus R137.
 
 Ein Prozess bedient CLI, MCP-Server und A2A-Server aus **einer** Werkzeug-Registry.
 
@@ -823,7 +824,7 @@ verbindlichen Zeilen stehen in §6.4 (R148), §6.6 (R33, R149–R151) und §6.12
 | E17 | 2026-12-11 | Ergebnisdateien: je Lauf ein beschreibbarer Ordner `/out` im Container; danach übernimmt der Agent die Dateien in einen Ordner je Sitzung, mit Prüfung der Pfade und Größen und mit Freigabe (R139–R142) | §6.15, R120, R139–R142, §5 — Beleg, wörtlich: „ein Ausgabeordner je Sitzung, danach übernimmt der Agent die Dateien“ |
 | E18 | 2026-12-11 | ST9 und ST10 sind freigegeben und gebaut: Sandbox-Ausführung (R118–R126, R139–R143) und MCP-Konformität (R127–R133), dazu die Blaupause (R134–R138) | §6.15–6.17, ST9, ST10, §11 — Beleg, wörtlich: „Freigabe von ST9 und ST10" und „Freigabe ST 10" (2026-12-11) |
 | E19 | 2026-12-11 | Skill-Texte werden nicht mehr wiedergegeben: Prompt-Regel **und** Kurzfassung in `skill_load` (A+B) | §6.4 (R148), §6.6 (R33, R149–R151), §6.12 (R152), ALT20, ALT21, RIS30, ST11 — Beleg, wörtlich: „A+B" auf die Frage nach der Variante; Auslöser war Franks Befund zum Lauf `raetsel-fr-2` (77 % der Antwort wortgleich aus den SKILL.md) |
-| E20 | 2026-12-11 | Die 22 unversioniert gelöschten Dateien unter `examples/` (agents, notes, configs, skills) bleiben gelöscht; sie werden nicht zurückgeholt und nicht ersetzt | §6.12 (R58), §14 — Beleg, wörtlich: „Löschen" auf die Frage, ob die Dateien zurückkommen. Folge: Die Fixture `examples/notes` aus Stufe G existiert nicht mehr; R58 verweist für den belegten Lauf auf `evidence/ST-G.md` |
+| E20 | 2026-12-11 | Die unversioniert gelöschten Dateien unter `examples/` (agents, notes, skills) bleiben gelöscht; sie werden nicht zurückgeholt und nicht ersetzt. **Ausnahme (2026-12-11):** die drei Blaupausen-Konfigurationen aus R137 — `examples/configs/notizen.toml`, `skill-runner.toml`, `doku-assistent.toml` — sind zurückgeholt, weil R137 sie verlangt | §6.12 (R58), §6.17 (R137), §14 — Beleg, wörtlich: „Löschen" auf die Frage, ob die Dateien zurückkommen, danach „Ja, hol sie zurück" auf die Frage nach den drei Konfigurationen. Folge: Die Fixture `examples/notes` aus Stufe G existiert nicht mehr; R58 verweist für den belegten Lauf auf `evidence/ST-G.md` |
 
 ### 10.2 Offen
 
@@ -977,6 +978,7 @@ Stille ist keine Freigabe.
 | 33 | 2026-12-11 | Zwei Mängel aus dem Lauf `raetsel-fr-2`: R148 (Prompt-Regel gegen Wiedergabe und für `Output format`), R149–R151 (Kurzfassung, `full`, Agent-Skills ohne `Output format`), R152 (Echtlauf als Abnahme), R33 auf die Kurzfassung bezogen, ALT20/ALT21, RIS30, ST11, E19. Review Runde 1 (0 Blocker, 2 Major, 5 Nit): R115/R117 auf den gebauten Stand von ST9 gebracht, R31 und R33 stufengenau gefasst, R148 um die Ausnahme für die Antwortabschnitte ergänzt, RIS22-Satzfehler behoben, RIS-Tabelle sortiert; Befund 1 war ein Berichtsfehler (R147 steht bereits in §6.14 mit Stufe ST8). Runde 2 (0 Blocker, 5 Major, 4 Nit): Statuszeile zitiert jetzt 441 Tests aus `evidence/ST10.md` und Commit `6cb956d`, R58-Abweichung auf Profil `local` im Status genannt, R139 beschreibt den gebauten `/out`-Mount statt `tmpfs`, R94 um 429/503 ergänzt, R145 grenzt `run.budget_s` ab, R146 nennt alle Betriebsarten, R110-Stufenzelle repariert. Offen bleiben nur Messungen in der EVIDENCE (R102 Erstes-Byte, Skip-Grund-Differenz). Runde 3 (0 Blocker, 2 Major): §10.2 auf E11–E19 gezogen, R58-Abweichung je Profil in der Statuszeile getrennt; E20 für das Löschen der Beispielordner, R58 verweist auf `evidence/ST-G.md` |
 | 34 | 2026-12-11 | §6.18 ergänzt: Was ST11 ändert, in einfacher Sprache — gemessene Zahlen des Laufs `raetsel-fr-2`, Vorher/Nachher-Tabelle, Ablauf, Grenzen, Abnahme. Keine Anforderung geändert. Auslöser: Franks Satz „nichts von dem wirklich erklärt was passiert … nicht für einen Menschen" |
 | 35 | 2026-12-11 | §0 „In einfacher Sprache" ergänzt: was das System ist, wie ein Lauf abläuft, was die Teile tun, was es nicht tut, wie die Stufen zusammenhängen. Keine Anforderung geändert. Auslöser: Franks „Komplett!" auf die Frage, ob nur die neue Stelle oder das ganze Dokument verständlich werden soll |
+| 36 | 2026-12-11 | E20 mit Nachtrag: die drei Blaupausen-Konfigurationen aus R137 sind zurückgeholt (`examples/configs/notizen.toml`, `skill-runner.toml`, `doku-assistent.toml`); R152 bleibt als Kriterium unverändert, zwei weitere Echtläufe gemessen (`raetsel-fr-3`, `raetsel-fr-4`). Auslöser: „Ja, hol sie zurück" und „Kriterium bleibt erstmal. Messe trotzdem" |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
