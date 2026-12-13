@@ -97,6 +97,7 @@ class Agent:
         skill_hint: str = "",
         skills: SkillLibrary | None = None,
         vorab: Sequence[str] = (),
+        nachbereitung: Any = None,
     ) -> None:
         """Wire one conversation: history from the session file, tools, wiki, logging."""
         self.config = config
@@ -105,6 +106,7 @@ class Agent:
         self.wiki = wiki
         self.skills = skills
         self.vorab: tuple[str, ...] = tuple(vorab)
+        self.nachbereitung = nachbereitung
         self.session = session
         self.store = store or SessionStore(config.memory_dir)
         self.tool_logger = tool_logger or ToolLogger(config.memory_dir)
@@ -175,7 +177,10 @@ class Agent:
                     continue
                 if fehlend:
                     self.store.append(self.session, {"role": "meta", "format_fehlt": fehlend})
-                return Answer(text=antwort.content, stop_reason="stop")
+                text = antwort.content
+                if self.nachbereitung is not None:
+                    text = str(self.nachbereitung(question, text))
+                return Answer(text=text, stop_reason="stop")
 
             for call in antwort.tool_calls:
                 start = time.perf_counter()

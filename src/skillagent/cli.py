@@ -125,6 +125,18 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
     return out
 
 
+def _farm_nachbereitung(farm_registry: Any) -> Any:
+    """Baut die Schlussantwort aus der Ablage; das Modell liefert nur „Ergebnis" (O19)."""
+    from skillagent.farm_answer import nachbereiten
+    from skillagent.farm_context import letzter_lauf
+
+    def fertig(frage: str, text: str) -> str:
+        run_id = letzter_lauf()
+        return nachbereiten(Path(farm_registry.settings.state_dir), run_id, frage, text)
+
+    return fertig
+
+
 def build_agent(config: AgentConfig, session: str, farm: str | None = None) -> Agent:
     """Wire the real agent from a configuration."""
     client = ChatClient(
@@ -168,6 +180,7 @@ def build_agent(config: AgentConfig, session: str, farm: str | None = None) -> A
                 skill_dirs={s.name: s.path.parent if s.path.is_file() else s.path for s in geladen},
             )
         )
+    farm_registry = None
     if farm:
         from skillagent.farm import farm_tools, lade_registry
 
@@ -189,6 +202,7 @@ def build_agent(config: AgentConfig, session: str, farm: str | None = None) -> A
         tool_logger=ToolLogger(config.memory_dir),
         skills=library,
         vorab=("farm-orchestrator",) if farm else (),
+        nachbereitung=_farm_nachbereitung(farm_registry) if farm else None,
     )
     agent.mcp_clients = clients
     agent.mcp_warnings = mcp_warnings

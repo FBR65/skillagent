@@ -253,6 +253,9 @@ def farm_tools(registry: FarmRegistry) -> list[Any]:
         verteiler.ablage = ablage
         run_id = _uuid.uuid4().hex[:12]
         ablage.beginne(run_id, auftrag=auftrag, depth=0)
+        from skillagent.farm_context import setze_letzten_lauf
+
+        setze_letzten_lauf(run_id)
         try:
             ergebnis = verteiler.dispatch(liste, run_id=run_id, auftrag=auftrag)
         except FarmDispatchError as fehler:

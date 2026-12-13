@@ -193,3 +193,25 @@ Damit sind zwei Dinge getrennt:
 
 Das ist das stärkste Argument für den Code-Aufbau aus O19: „Auftrag", „Teile" und „Lücken" gehören
 aus `teile.jsonl` erzeugt, nicht aus dem Modell. Offener Punkt, nicht gebaut.
+
+
+## 8. Nachtrag E22: Form und Wahrheit kommen aus der Ablage
+
+`--farm` setzt jetzt außerdem eine Nachbereitung: das Modell liefert nur den Abschnitt „Ergebnis";
+„Auftrag" (die Frage im Wortlaut), „Teile" und „Lücken" baut der Code aus `teile.jsonl`. Behauptet
+das Modell einen Arbeiter, der nicht lief, oder meldet „ok" für einen ausgefallenen, erscheint das
+unter „Lücken" — nicht als Erfolg.
+
+| Lauf | Modell | Abschnitte | Teile (aus der Ablage) | Erfindung |
+|---|---|---|---|---|
+| `nem-fr-9` | Nemotron | vier, vom Code | nur `uebersetzer` ok (20,2 s) | **erkannt**: „raetsel: vom Modell behauptet, aber nicht gelaufen" |
+| `glm-fr-8` | glm-5.3-flash | vier, vom Code | `uebersetzer` 13,8 s + `raetsel` 19,4 s | keine |
+| `glm-fr-9` | glm-5.3-flash | vier, vom Code | `raetsel` 23,5 s + `uebersetzer` 27,6 s | keine |
+
+Der Nemotron-Lauf ist der Beweis: derselbe Fehlgriff wie in `nem-fr-8` (nur ein Teil verteilt,
+den zweiten behauptet) steht jetzt als Lücke da, statt als „raetsel: ok". Die Antwort ist damit
+unangenehmer und richtig.
+
+Grenze: Die Prüfung liest nur Zeilen der Form `name: …` im Abschnitt „Teile". Ein Modell, das
+seine Erfindung im Abschnitt „Ergebnis" versteckt, wird nicht erfasst — „Ergebnis" ist und bleibt
+Modelltext.

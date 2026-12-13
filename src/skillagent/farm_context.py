@@ -5,6 +5,17 @@ from __future__ import annotations
 from contextvars import ContextVar, Token
 
 LAUF: ContextVar[str] = ContextVar("farm_run", default="")
+LETZTER_LAUF: ContextVar[str] = ContextVar("farm_letzter_lauf", default="")
+
+
+def setze_letzten_lauf(run_id: str) -> None:
+    """Merke den Lauf, den dieser Faden gerade verteilt hat (O19)."""
+    LETZTER_LAUF.set(run_id)
+
+
+def letzter_lauf() -> str:
+    """Kennung des zuletzt verteilten Laufs, oder ein leerer Text."""
+    return LETZTER_LAUF.get()
 
 
 def setze_lauf(run_id: str) -> Token[str]:
