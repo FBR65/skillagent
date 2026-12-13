@@ -1,9 +1,9 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 10 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
+Status: Revision 11 — freigegeben (E9). Einstiegspunkt `skillagent farm …` (E10). OST1 ist gebaut und belegt
 (`evidence/OST1.md`); OST2 ist gebaut und verdrahtet (`evidence/OST2.md`); OST3 ist gebaut und belegt
 (`evidence/OST3.md`); die Wiederholungssperre ist nachgezogen (E14); OST4 ist gebaut und belegt
-(`evidence/OST4.md`). OST5 und OST6 sind offen.
+(`evidence/OST4.md`); OST5 ist gebaut und belegt (`evidence/OST5.md`). OST6 ist offen.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -288,6 +288,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E14 | 2026-12-11 | Die Wiederholungssperre speichert das Ergebnis und hat eine Haltbarkeitsfrist `farm.run_keep_s` (7 Tage); Einträge werden nicht am Laufende gelöscht, weil ein verlorener Rückweg sonst doppelt rechnet | §5, O15, ORIS2 — Beleg, wörtlich: „Ergebnis mitspeichern und Haltbarkeitsfrist" |
 | E15 | 2026-12-11 | OST4 ist gebaut und belegt: vier Pfade, JWT, Strom, Fehlerform, `farm serve/token/agents`; O44 ist gebaut, aber ohne Test (`evidence/OST4.md` §5) | §6.4, §6.6, §11 — Beleg, wörtlich: „Freigabe OST4" |
 | E16 | 2026-12-11 | Der Gesundheitspfad heißt `/health` statt `/gesundheit`: das ist der übliche Name bei FastAPI-Anwendungen und passt zu Prüfern und Container-Checks | O23, O24 — Beleg, wörtlich: „Ändere auf /health, da dass dem Standard einer FastAPI entspricht" |
+| E17 | 2026-12-11 | OST5 ist gebaut und belegt: Orchestrator-Skill ohne Arbeiternamen, `farm_dispatch` als Werkzeug, `start/status/stop` über PID-Dateien; Grenzen in `evidence/OST5.md` §5 | §6.7, §11 — Beleg, wörtlich: „Freigabe OST5" |
 
 ### 10.2 Offen
 
@@ -356,6 +357,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 11 | 2026-12-11 | OST5 gebaut und belegt (E17) |
 | 10 | 2026-12-11 | Gesundheitspfad auf `/health` umbenannt (E16) |
 | 9 | 2026-12-11 | OST4 gebaut und belegt (E15); O44 gebaut, Test fehlt und ist benannt |
 | 8 | 2026-12-11 | O15 geändert (E14): Eintrag mit Ergebnis, Antwort aus dem Eintrag, Frist `farm.run_keep_s`; §5 und ORIS2 nachgezogen |

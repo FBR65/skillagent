@@ -158,7 +158,7 @@ def test_o06_als_werkzeug_mit_vier_feldern(tmp_path: Path, karte: int) -> None:
     registry = lade_registry(pfad)
     reg = Registry()
     reg.add_all(farm_tools(registry))
-    assert reg.names() == ["farm_agents"]
+    assert reg.names() == ["farm_agents", "farm_dispatch"]
 
     text = reg.dispatch("farm_agents", "{}").text
     assert "uebersetzer" in text

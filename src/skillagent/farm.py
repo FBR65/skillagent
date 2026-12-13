@@ -227,14 +227,58 @@ def farm_agents_text(registry: FarmRegistry) -> str:
 
 
 def farm_tools(registry: FarmRegistry) -> list[Any]:
-    """Werkzeug `farm_agents` für den Orchestrator (O06)."""
+    """Die Werkzeuge des Orchestrators: `farm_agents` und `farm_dispatch` (O06, O32, O33)."""
     from skillagent.tools import tool
 
     def farm_agents() -> str:
         """Listet die Arbeiter im Verzeichnis mit Adresse, Fähigkeiten und Erreichbarkeit."""
         return farm_agents_text(registry)
 
-    return [tool()(farm_agents)]
+    def farm_dispatch(teile: str = "", auftrag: str = "") -> str:
+        """Verteilt Teile an die Arbeiter der Farm und liefert das zusammengesetzte Ergebnis.
+
+        `teile` ist JSON: [{"agent": "name", "auftrag": "Text"}]. Ein Aufruf, alle Teile.
+        """
+        import json as _json
+
+        from skillagent.farm_dispatch import (
+            FarmDispatchError,
+            Teil,
+            baue_verteiler,
+            zusammensetzen,
+        )
+
+        try:
+            roh = _json.loads(teile or "[]")
+        except _json.JSONDecodeError as fehler:
+            return f"Fehler: 'teile' ist kein JSON ({fehler})"
+        if not isinstance(roh, list) or not roh:
+            return "Fehler: 'teile' muss eine nichtleere Liste sein"
+        try:
+            liste = [
+                Teil(agent=str(t.get("agent")), auftrag=str(t.get("auftrag")), seq=nummer + 1)
+                for nummer, t in enumerate(roh)
+                if isinstance(t, dict)
+            ]
+        except AttributeError:
+            return "Fehler: jeder Teil braucht 'agent' und 'auftrag'"
+        verteiler, warnungen = baue_verteiler(registry)
+        import uuid as _uuid
+
+        run_id = _uuid.uuid4().hex[:12]
+        try:
+            ergebnis = verteiler.dispatch(liste, run_id=run_id, auftrag=auftrag or "")
+        except FarmDispatchError as fehler:
+            return f"Fehler: {fehler}"
+        ergebnis_text = "\n\n".join(
+            str(t.get("text") or "") for t in ergebnis["teile"] if t.get("status") == "ok"
+        )
+        text = zusammensetzen(auftrag or "", ergebnis, ergebnis_text)
+        if warnungen:
+            text += "\n\nWarnung: " + "; ".join(warnungen)
+        return text
+
+    return [tool()(farm_agents), tool()(farm_dispatch)]
 
 
 def farm_agents_json(registry: FarmRegistry) -> str:

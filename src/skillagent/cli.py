@@ -61,7 +61,9 @@ def _parser() -> argparse.ArgumentParser:
         choices=["chat", "tools", "skills", "serve", "token", "doctor", "pull-image", "farm"],
     )
     parser.add_argument(
-        "unterbefehl", nargs="?", choices=["list", "sync", "serve", "token", "agents"]
+        "unterbefehl",
+        nargs="?",
+        choices=["list", "sync", "serve", "token", "agents", "start", "status", "stop"],
     )
     parser.add_argument("ziel", nargs="?", help="URL für skills sync.")
     parser.add_argument("--once", metavar="FRAGE", help="Eine Frage beantworten und beenden.")
@@ -81,6 +83,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--registry", help="Pfad der farm.toml (Vorgabe: ./farm.toml).")
     parser.add_argument("--state", help="Ablage der Farm (Vorgabe: ./farm-state).")
     parser.add_argument("--port", type=int, help="Port der Farm-Schnittstelle.")
+    parser.add_argument("--dry-run", action="store_true", help="Nur zeigen, was gestartet würde.")
+    parser.add_argument(
+        "--arbeiter",
+        action="append",
+        help="Arbeiterkonfiguration als name=pfad; mehrfach erlaubt.",
+    )
     return parser
 
 
@@ -103,6 +111,8 @@ def parse_args(argv: Sequence[str]) -> dict[str, Any]:
         "registry": args.registry,
         "state": args.state,
         "port": args.port,
+        "dry_run": bool(args.dry_run),
+        "arbeiter": list(args.arbeiter or []),
     }
     if args.profile:
         out["profile"] = args.profile
@@ -352,6 +362,27 @@ def _farm_command(args: dict[str, Any]) -> int:
     except FarmConfigError as fehler:
         print(f"Verzeichnisfehler: {fehler}", file=sys.stderr)
         return 1
+
+    if unterbefehl in {"start", "status", "stop"}:
+        from skillagent.farm_supervisor import FarmSupervisor, zaehle_laeufe
+
+        state_dir = Path(args.get("state") or registry.settings.state_dir)
+        configs: dict[str, str] = {}
+        for eintrag in args.get("arbeiter") or []:
+            name, _, pfad = eintrag.partition("=")
+            if name and pfad:
+                configs[name] = pfad
+        aufsicht = FarmSupervisor(registry, state_dir=state_dir, configs=configs)
+        if unterbefehl == "start":
+            for bericht in aufsicht.starte(registry_pfad, dry_run=bool(args.get("dry_run"))):
+                print(f"{bericht['rolle']:<12} {bericht['name']:<14} {bericht['zustand']}")
+            return 0
+        if unterbefehl == "stop":
+            for bericht in aufsicht.stoppe():
+                print(f"{bericht['rolle']:<12} {bericht['name']:<14} {bericht['zustand']}")
+            return 0
+        print(aufsicht.status_text(laeufe=zaehle_laeufe(state_dir)))
+        return 0
 
     if unterbefehl == "agents":
         from skillagent.farm import farm_agents_text
