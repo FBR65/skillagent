@@ -438,7 +438,7 @@ def skills_tools(library: SkillLibrary) -> list[Tool]:
         return text
 
     def skill_load(name: str, full: bool = False) -> str:
-        """Returns the short form of one skill; full=true returns the whole text instead."""
+        """Short form of a skill: when to use, output format. Full text if a rule is missing."""
         schluessel = (name, full)
         if schluessel in bereits_geladen:
             return f"bereits geladen: {name}. Der Text steht schon im Gespräch."
