@@ -1,9 +1,9 @@
 # SPEC — skillagent
 
-Status: Revision 36 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
+Status: Revision 37 — ST1–ST7 und Stufe G sind gebaut, gepusht und belegt (`evidence/`).
 ST8 ist gebaut: R95–R111 (Streaming) mit `evidence/ST8.md`, R112–R117 (zweiter Skill-Leser) mit `evidence/ST8-skills.md`. **ST9 und ST10 sind ebenfalls gebaut, belegt und gepusht:** Sandbox-Ausführung mit `evidence/ST9.md` (Echtlauf im Container, 75 von 75 Mutanten, 411 Tests) und MCP-Konformität mit `evidence/ST10.md` (Matrix gegen vier echte Server, 86 von 86 Mutanten, 441 Tests). Stand: Commit `6cb956d` auf `origin/master`. Auf Profil `local` lief der Echtlauf als `search_notes` → `read_note`; R58 ist damit auf `local` im Werkzeugnamen nicht wörtlich erfüllt, auf `cloud` dagegen mit `list_notes` → `memory_search` → `read_note` (`evidence/ST-G.md`). Offen ist die Abnahme durch Frank. ST11 (R148–R153) ist gebaut und belegt (`evidence/ST11.md`).
 Datum: 2026-12-11 (Datum der Revision; erste Fassung 2026-12-10)
-Revision: 36 (§0 erklärt das ganze System in einfacher Sprache; §6.18 erklärt Stufe 11; R153 prüft die Pflichtabschnitte)
+Revision: 37 (Stufe 11 von Frank abgenommen, E21; keine Anforderung geändert)
 
 ## 0. In einfacher Sprache: was das System tut
 
@@ -826,12 +826,13 @@ verbindlichen Zeilen stehen in §6.4 (R148), §6.6 (R33, R149–R151) und §6.12
 | E18 | 2026-12-11 | ST9 und ST10 sind freigegeben und gebaut: Sandbox-Ausführung (R118–R126, R139–R143) und MCP-Konformität (R127–R133), dazu die Blaupause (R134–R138) | §6.15–6.17, ST9, ST10, §11 — Beleg, wörtlich: „Freigabe von ST9 und ST10" und „Freigabe ST 10" (2026-12-11) |
 | E19 | 2026-12-11 | Skill-Texte werden nicht mehr wiedergegeben: Prompt-Regel **und** Kurzfassung in `skill_load` (A+B) | §6.4 (R148), §6.6 (R33, R149–R151), §6.12 (R152), ALT20, ALT21, RIS30, ST11 — Beleg, wörtlich: „A+B" auf die Frage nach der Variante; Auslöser war Franks Befund zum Lauf `raetsel-fr-2` (77 % der Antwort wortgleich aus den SKILL.md) |
 | E20 | 2026-12-11 | Die unversioniert gelöschten Dateien unter `examples/` (agents, notes, skills) bleiben gelöscht; sie werden nicht zurückgeholt und nicht ersetzt. **Ausnahme (2026-12-11):** die drei Blaupausen-Konfigurationen aus R137 — `examples/configs/notizen.toml`, `skill-runner.toml`, `doku-assistent.toml` — sind zurückgeholt, weil R137 sie verlangt | §6.12 (R58), §6.17 (R137), §14 — Beleg, wörtlich: „Löschen" auf die Frage, ob die Dateien zurückkommen, danach „Ja, hol sie zurück" auf die Frage nach den drei Konfigurationen. Folge: Die Fixture `examples/notes` aus Stufe G existiert nicht mehr; R58 verweist für den belegten Lauf auf `evidence/ST-G.md` |
+| E21 | 2026-12-11 | Stufe 11 (R148–R153) ist abgenommen: Kurzfassung, Prompt-Regel, Volltext über `full`, Bereich für fremde Skills, Prüfung der Pflichtabschnitte | §6.4 (R148), §6.6 (R33, R149–R151), §6.12 (R152), R153, ST11 — Beleg, wörtlich: „Stufe 11 ist abgenommen" (2026-12-11); Messung in `evidence/ST11.md` |
 
 ### 10.2 Offen
 
 | ID | Frage | Stand | Was Frank tun muss |
 |---|---|---|---|
-| — | keine | Alle Fragen sind beantwortet (E11–E19); ST8, ST9 und ST10 sind gebaut und belegt, ST11 ist freigegeben und noch nicht gebaut | Abnahme von ST8 (`evidence/ST8.md`, `evidence/ST8-skills.md`), Abnahme von ST9 und ST10 (`evidence/ST9.md`, `evidence/ST10.md`), Bau von ST11 nach der Freigabe |
+| — | keine | Alle Fragen sind beantwortet (E11–E21); ST11 ist abgenommen (E21), ST8, ST9 und ST10 sind gebaut und belegt | Abnahme von ST8 (`evidence/ST8.md`, `evidence/ST8-skills.md`), Abnahme von ST9 und ST10 (`evidence/ST9.md`, `evidence/ST10.md`), Bau von ST11 nach der Freigabe |
 
 Stille ist keine Freigabe. Gegeben am 2026-12-10 und wörtlich in §14 geführt: „tools werden nicht durchgereicht“, „ich folge dem Vorschlag“, „Freigabe ST7“, die Antwort auf die Frage nach der Herkunft von NZ8 („c“) und die Antwort auf die Frage nach einer einzigen oder zwei Streaming-Formen („c“). ST8 hat die Freigabe vom 2026-12-11 („Freigabe ST 8“) und ist gebaut, einschließlich R112–R117.
 
@@ -936,7 +937,7 @@ Die Freigabe dieses SPEC genehmigt genau diese Änderungen für den in E1 gewäh
 2. Abnahme von ST8. Gebaut und belegt sind ST1–ST7, Stufe G, R95–R111 und R112–R117
    (`evidence/ST8.md`, `evidence/ST8-skills.md`).
 3. Abnahme von ST9 und ST10 (Vertrag R118–R143, gebaut und belegt). Der Bau geht auf Franks Freigabe vom 2026-12-11 zurück (E18).
-4. Freigabe von ST11 (R148–R152). Der Bau geht auf Franks Wort „A+B" vom 2026-12-11 zurück (E19); noch ist keine Zeile davon geschrieben.
+4. Stufe 11 ist abgenommen (E21, „Stufe 11 ist abgenommen"); nichts offen.
 
 Stille ist keine Freigabe.
 
@@ -981,6 +982,7 @@ Stille ist keine Freigabe.
 | 35 | 2026-12-11 | §0 „In einfacher Sprache" ergänzt: was das System ist, wie ein Lauf abläuft, was die Teile tun, was es nicht tut, wie die Stufen zusammenhängen. Keine Anforderung geändert. Auslöser: Franks „Komplett!" auf die Frage, ob nur die neue Stelle oder das ganze Dokument verständlich werden soll |
 | 36 | 2026-12-11 | E20 mit Nachtrag: die drei Blaupausen-Konfigurationen aus R137 sind zurückgeholt (`examples/configs/notizen.toml`, `skill-runner.toml`, `doku-assistent.toml`); R152 bleibt als Kriterium unverändert, zwei weitere Echtläufe gemessen (`raetsel-fr-3`, `raetsel-fr-4`). Auslöser: „Ja, hol sie zurück" und „Kriterium bleibt erstmal. Messe trotzdem" |
 | 37 | 2026-12-11 | R153 eingeführt und ST11 gebaut: der Agent prüft die Pflichtabschnitte aus `Output format` und fordert genau einmal nach. Beleg: Echtlauf `raetsel-fr-13` mit 557 Zeichen und fünf von fünf Abschnitten (`evidence/ST11.md`). Auslöser: „Setze 1 um" |
+| 38 | 2026-12-11 | Abnahme von Stufe 11 als E21 mit wörtlichem Beleg nachgetragen; Status, §10.2 und §14 darauf gezogen |
 
 Messwerte aus ST2 (R31, Ausgabelänge `skill_list`): **2225 Zeichen** für die 14 Skills des
 echten skiLL.Md-Korpus (Commit vom 2026-12-10), 0 Warnungen, 14/14 mit 13 Pflichtabschnitten.
