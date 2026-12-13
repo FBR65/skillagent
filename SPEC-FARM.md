@@ -1,6 +1,7 @@
 # SPEC — skillfarm (Orchestratorsystem auf skillagent)
 
-Status: Revision 3 — freigegeben (E9). OST1 ist gebaut und belegt (`evidence/OST1.md`); OST2 bis OST6 sind offen.
+Status: Revision 4 — freigegeben (E9). Einstiegspunkt entschieden: `skillagent farm …` (E10).
+OST1 ist gebaut und belegt (`evidence/OST1.md`); OST2 bis OST6 sind offen.
 Datum: 2026-12-11
 Grundlage: `SPEC.md` (skillagent, Revision 39). Dieses Dokument ergänzt es, es ersetzt nichts.
 
@@ -165,7 +166,7 @@ Jede Zeile ist ein Test. „Stufe" verweist auf §11.
 | ID | Prüfung | Stufe |
 |---|---|---|
 | O14 | Jeder Auftrag trägt `run_id` (Zufallswert, 12 Hex) und `depth` (Start 0). `farm_dispatch` erhöht die Tiefe um eins und reicht `run_id` mit. Ein Aufruf mit `depth ≥ farm.max_depth` → `is_error=True` mit Grund, kein Aufruf | OST2 |
-| O15 | Empfängt ein Arbeiter eine Aufgabe mit einem Paar aus `run_id` und `seq` (Teilnummer), das er schon bearbeitet hat, antwortet er mit `is_error=True` und dem Grund „schon bearbeitet"; die Ausführung beginnt nicht. Zwei Teile desselben Auftrags an denselben Arbeiter haben verschiedene `seq` und laufen beide. Eine Nachforderung (O17) trägt dieselbe `seq` **und** `nachforderung=1` und ist deshalb erlaubt. Das Paar wird **beim Empfang** eingetragen, vor dem Modellaufruf, mit Zeitpunkt; damit ist ein Absturz mitten in der Ausführung kein zweiter Lauf. Grenze, benannt: nach einem Absturz gilt der Teil als bearbeitet und wird nicht wiederholt, bis ein Mensch die Datei bei stehenden Units leert. Die Paare stehen dauerhaft in `<memory_dir>/farm-runs.jsonl` (eine Zeile je Paar, Zeitpunkt); diese Datei ist von der Aufräumung in O22 **ausgenommen**; sie wird nur vom Betreiber geleert, und zwar bei stehenden Units (Reihenfolge in `skillfarm stop`). Wächst sie über `farm.keep_runs` × `farm.max_parts` Zeilen, entfernt der Arbeiter beim Start die ältesten Zeilen bis zur Grenze und schreibt eine Warnzeile | OST2 |
+| O15 | Empfängt ein Arbeiter eine Aufgabe mit einem Paar aus `run_id` und `seq` (Teilnummer), das er schon bearbeitet hat, antwortet er mit `is_error=True` und dem Grund „schon bearbeitet"; die Ausführung beginnt nicht. Zwei Teile desselben Auftrags an denselben Arbeiter haben verschiedene `seq` und laufen beide. Eine Nachforderung (O17) trägt dieselbe `seq` **und** `nachforderung=1` und ist deshalb erlaubt. Das Paar wird **beim Empfang** eingetragen, vor dem Modellaufruf, mit Zeitpunkt; damit ist ein Absturz mitten in der Ausführung kein zweiter Lauf. Grenze, benannt: nach einem Absturz gilt der Teil als bearbeitet und wird nicht wiederholt, bis ein Mensch die Datei bei stehenden Units leert. Die Paare stehen dauerhaft in `<memory_dir>/farm-runs.jsonl` (eine Zeile je Paar, Zeitpunkt); diese Datei ist von der Aufräumung in O22 **ausgenommen**; sie wird nur vom Betreiber geleert, und zwar bei stehenden Units (Reihenfolge in `skillagent farm stop`). Wächst sie über `farm.keep_runs` × `farm.max_parts` Zeilen, entfernt der Arbeiter beim Start die ältesten Zeilen bis zur Grenze und schreibt eine Warnzeile | OST2 |
 | O16 | Kennung, Tiefe und Teilnummer reisen **im Auftragstext**, nicht in eigenen Kopfzeilen: die erste Zeile lautet `[farm:run=<12 hex>;depth=<n>;seq=<k>]`. **Diese Zeile schreibt `farm_dispatch` als Code**, nie das Modell (O08); ein Modelltext, der eine solche Zeile enthält, ist ein Fehler (`is_error=True`). Der empfangende Arbeiter entfernt die Zeile vor dem Modellaufruf. Fehlt sie, gilt die Aufgabe als von außen gestartet (neue Kennung, Tiefe 0, Teilnummer 0). Ist sie vorhanden, aber fehlerhaft (kein 12-Hex-Wert, `depth` oder `seq` keine Zahl, `depth` ≥ `farm.max_depth`), antwortet er mit `is_error=True` und Grund, ohne Ausführung. Test: vier Fälle — ohne Marker, gültig, kaputt, Modelltext mit Marker | OST2 |
 
 ### 6.4 Ergebnisvertrag zwischen den Agenten
@@ -190,7 +191,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 
 | ID | Prüfung | Stufe |
 |---|---|---|
-| O23 | `skillfarm serve --http` startet FastAPI auf einem Port. Pfade: `POST /auftrag`, `GET /auftrag/{run_id}`, `GET /gesundheit`, `GET /farm/agenten`. **Keine** Route führt zu einem Arbeiter; `GET /farm/agenten` liest nur das Verzeichnis und ruft keinen Arbeiter auf | OST4 |
+| O23 | `skillagent farm serve --http` startet FastAPI auf einem Port. Pfade: `POST /auftrag`, `GET /auftrag/{run_id}`, `GET /gesundheit`, `GET /farm/agenten`. **Keine** Route führt zu einem Arbeiter; `GET /farm/agenten` liest nur das Verzeichnis und ruft keinen Arbeiter auf | OST4 |
 | O24 | Jede Anfrage außer `GET /gesundheit` verlangt einen gültigen `Bearer`-Token (HS256, `sub`, `exp`), sonst 401 ohne Angabe des Grundes. `alg: none` und fremde Verfahren werden abgelehnt. `api.jwt_subjects` ist optional: leer erlaubt jedes gültige Token des Geheimnisses (Vorgabe), gefüllt nur die genannten `sub`-Werte | OST4 |
 | O25 | `POST /auftrag` mit `{"auftrag": "…", "warte": true oder false}`: `warte=true` antwortet mit dem Ergebnis, sobald der Auftrag endet, höchstens aber nach `farm.total_budget_s` (die Frist aus O29 gilt, nicht eine längere). `warte=false` antwortet sofort mit `{"run_id": …}` und Status `angenommen`. Leerer Auftrag → 422 mit deutschem Text | OST4 |
 | O26 | `GET /auftrag/{run_id}` liefert `{"run_id", "status", "ergebnis"}`; `status` ist `laeuft`, `fertig` oder `fehler`. Unbekannte Kennung → 404 mit `code: "unbekannt"`; eine gültige Kennung, deren Lauf nach `farm.keep_runs` aufgeräumt wurde, → 404 mit `code: "aufgeraeumt"` und deutschem Hinweis. Kennungen werden auf `[0-9a-f]{12}` geprüft, alles andere → 422 | OST4 |
@@ -198,7 +199,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | O28 | Der Rumpf ist auf `api.max_body_bytes` begrenzt (Vorgabe 65536); darüber 413 | OST4 |
 | O29 | Läuft ein Auftrag in `farm.total_budget_s`, endet er mit `status: "fertig"` und dem Vermerk `code: "budget"`; das Ergebnis wird zusammengesetzt und ausgeliefert, jedes noch laufende Teil trägt `zeitueberschreitung` mit dem Vermerk `budget` (O09). Ein Abbruch des Orchestratorlaufs findet **nicht** statt | OST4 |
 | O30 | Ist `api.jwt_secret` leer, endet der Start mit Exitcode 1 und Hinweis auf `SKILLFARM_API_JWT_SECRET` | OST4 |
-| O31 | `skillfarm token --subject <name> [--ttl <s>]` gibt ein JWT aus, wie `SPEC.md` R86; das Token erscheint nie im Protokoll | OST4 |
+| O31 | `skillagent farm token --subject <name> [--ttl <s>]` gibt ein JWT aus, wie `SPEC.md` R86; das Token erscheint nie im Protokoll | OST4 |
 | O41 | `POST /auftrag` mit `{"auftrag": "…", "strom": true}` antwortet `text/event-stream` (Kopf `Cache-Control: no-cache`, `X-Accel-Buffering: no`). Ereignisse in dieser Reihenfolge: `{"typ":"start","run_id":…}`, beliebig viele `{"typ":"teil","agent":…,"status":…}`, ein `{"typ":"ende","status":…,"ergebnis":…}`, dann `data: [DONE]`. Jedes Ereignis ist eine Zeile `data: {…}` mit Leerzeile danach | OST4 |
 | O42 | Während der Auftrag wartet, sendet der Strom alle `api.stream_ping_s` (Vorgabe 15 s) ein Lebenszeichen `: ping`. Gemessen wie in `SPEC.md` R102: erstes Byte sofort, erstes Lebenszeichen ≤ 15 s, danach Abstand ≤ 15 s | OST4 |
 | O43 | Fehler **vor** dem ersten Byte sind ein Statuscode im JSON-Format aus O27; Fehler **nach** dem ersten Byte kommen als `{"typ":"fehler","message":…,"code":…}` und dann `[DONE]`, Statuscode bleibt 200 | OST4 |
@@ -211,8 +212,8 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 |---|---|---|
 | O32 | Der Orchestrator trägt genau einen Skill `auftrag-verteilen`. Er nennt in `Output format` die vier Abschnitte aus O19 und in `Workflow` die Reihenfolge: Verzeichnis lesen, zerlegen, verteilen, prüfen, zusammenfügen | OST5 |
 | O33 | Der Skill enthält keine Namen von Arbeitern. Welche Arbeiter es gibt, steht nur im Verzeichnis; ein Test prüft, dass kein `agent.name` im Skill-Text vorkommt | OST5 |
-| O34 | `skillfarm start` startet Orchestrator und alle Arbeiter als systemd-User-Units (je Arbeiter eine Unit, eigener Port, eigenes `memory_dir`, `Restart=always`, `StartLimitBurst=5`, `StartLimitIntervalSec=60`), schreibt die Units nach `~/.config/systemd/user/` und meldet je Unit `ok` oder den Grund. Laufen Units desselben Namens schon, ersetzt `start` sie (Neustart je Unit), statt abzulehnen. `skillfarm status` zeigt je Unit `aktiv`, `aus`, `startgrenze` oder `fehlerhaft` und den Port | OST5 |
-| O35 | `skillfarm stop` beendet die Units in umgekehrter Reihenfolge (erst Arbeiter, dann Orchestrator) und wartet je Unit höchstens 10 s | OST5 |
+| O34 | `skillagent farm start` startet Orchestrator und alle Arbeiter als systemd-User-Units (je Arbeiter eine Unit, eigener Port, eigenes `memory_dir`, `Restart=always`, `StartLimitBurst=5`, `StartLimitIntervalSec=60`), schreibt die Units nach `~/.config/systemd/user/` und meldet je Unit `ok` oder den Grund. Laufen Units desselben Namens schon, ersetzt `start` sie (Neustart je Unit), statt abzulehnen. `skillagent farm status` zeigt je Unit `aktiv`, `aus`, `startgrenze` oder `fehlerhaft` und den Port | OST5 |
+| O35 | `skillagent farm stop` beendet die Units in umgekehrter Reihenfolge (erst Arbeiter, dann Orchestrator) und wartet je Unit höchstens 10 s | OST5 |
 | O36 | Der Port jedes Agenten wird aus seiner `url` gelesen; fehlt der Port in der `url`, ist der Eintrag ungültig (Startfehler, O01). Belegter Port → Startfehler mit Port und Unit; geprüft wird vor dem Start aller Units, kein Halbstart | OST5 |
 | O37 | Der Orchestrator und jeder Arbeiter binden an `127.0.0.1`. Eine Bindung an `0.0.0.0` ist nur mit `--erlaube-fernzugriff` möglich und schreibt eine Warnzeile | OST5 |
 
@@ -277,6 +278,7 @@ Die Kennungen O41–O45 kamen in Revision 2 hinzu (E5) und stehen deshalb hinter
 | E7 | 2026-12-11 | Arbeiter auf einem zweiten Rechner sind erlaubt (`allow_remote`), dann nur über `https` | O04, ORIS10, D5 — Beleg, wörtlich: „D5 allow_remote" |
 | E8 | 2026-12-11 | `farm.max_depth = 3`; eine Kette darf Orchestrator → Arbeiter → Arbeiter → Arbeiter erreichen | §5, O14, O16, D6 — Beleg, wörtlich: „D6 3" |
 | E9 | 2026-12-11 | Revision 2 ist freigegeben; OST1 ist gebaut und belegt (`evidence/OST1.md`) | §14, §11 — Beleg, wörtlich: „Freigabe" |
+| E10 | 2026-12-11 | Einstiegspunkt ist `skillagent farm …`, kein eigener Befehl: so bleibt ein Einstiegspunkt, und dasselbe Programm läuft im Einzelbetrieb und im Farmbetrieb | §14, O23, O31, O34–O36, §12 — Beleg, wörtlich: „skillagent farm, so kann das System im Eizelbetrieb und Farmbetrieb arbeiten" |
 
 ### 10.2 Offen
 
@@ -336,9 +338,8 @@ Jede Stufe endet mit Bericht und Haltepunkt; die nächste Stufe braucht eine Fre
 ## 14. Was ich von Frank brauche
 
 1. Freigabe je Stufe: OST1 ist abgenommen (E9). OST2 braucht eine eigene Freigabe.
-2. Vor OST4/OST5: Entscheidung zum Einstiegspunkt — `skillagent farm …` (ein Einstiegspunkt, wie
-   `SPEC.md` R136 verlangt) oder `skillfarm …` (eigener Befehl, wie in dieser SPEC geschrieben).
-   Diese SPEC nennt `skillfarm`; das Basissystem schließt einen zweiten Einstiegspunkt aus.
+2. Sonst nichts: der Einstiegspunkt ist entschieden (`skillagent farm …`, E10), die Fragen D1–D6
+   sind beantwortet (E3–E8).
 
 Stille ist keine Freigabe.
 
@@ -346,6 +347,7 @@ Stille ist keine Freigabe.
 
 | Revision | Datum | Änderung |
 |---|---|---|
+| 4 | 2026-12-11 | Einstiegspunkt `skillagent farm …` als E10; alle Befehle in der SPEC umbenannt |
 | 3 | 2026-12-11 | Freigabe als E9; OST1 gebaut und belegt. Offen benannt: Einstiegspunkt `skillfarm` gegen `skillagent farm` (Basissystem R136) |
 | 2 | 2026-12-11 | Review-Runde 4 eingearbeitet: O29 an O09 angeglichen (Teilergebnis bei Budget statt Fehler), TLS vor dem Arbeiter benannt, Schreibzeitpunkt der Wiederholungssperre festgelegt, Stufenspalte O38–O40 auf OST6, `start` idempotent, `state_dir` absolut, O11-Obergrenze begründet. Antworten D1–D6 als E3–E8 eingetragen: Ort skillagent-Repo, zwei Arbeiter, Strom statt nur Polling (O41–O45), nur Verzeichnis, `allow_remote` mit https, Tiefe 3. Drei Review-Runden eingearbeitet (Marker mit Teilnummer, Zusammensetzung im Code, Aufbewahrung) |
 | 1 | 2026-12-11 | Erste Fassung: Verzeichnis, Verteilung mit Fristen und Parallelität, Rekursionsschutz, Ergebnisvertrag, Ablage, FastAPI nur für den Orchestrator, Orchestrator-Skill, Aufsicht, sechs Stufen, sechs offene Fragen (D1–D6) |
